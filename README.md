@@ -35,7 +35,9 @@ Aplikasi to-do list ringan ala **Google Tasks** untuk macOS yang menempel di **N
 ./scripts/build_dmg.sh
 ```
 
-## Shortcut Keyboard (saat panel terbuka)
+## Shortcut Keyboard
 
 - `⌘N`: Fokus langsung ke kolom tambah tugas (*Tambah tugas...*)
 - `Esc`: Tutup / lipat kembali Notch Island atau Popover Menu Bar
+- `⌘A` / `⌘C` / `⌘V` / `⌘X` / `⌘Z` / `⇧⌘Z`: Select All, Copy, Paste, Cut, Undo, Redo pada semua kolom teks
+- `⌘Q`: Keluar aplikasi Todo

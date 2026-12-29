@@ -8,6 +8,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private var statusItem: NSStatusItem?
     private var popover: NSPopover?
     private var popoverOpenSettingsToken: Int = 0
+    private var lastAnchoredButtonMidX: CGFloat?
 
     private var globalClickMonitor: Any?
     private var localKeyMonitor: Any?
@@ -159,6 +160,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         if popover?.isShown == true {
             popover?.performClose(nil)
         }
+        lastAnchoredButtonMidX = nil
         stopPopoverDismissMonitors()
     }
 
@@ -166,12 +168,15 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
 
     nonisolated func popoverDidShow(_ notification: Notification) {
         Task { @MainActor [weak self] in
-            self?.startPopoverDismissMonitors()
+            guard let self else { return }
+            self.startPopoverDismissMonitors()
+            self.realignPopoverToStatusButton()
         }
     }
 
     nonisolated func popoverDidClose(_ notification: Notification) {
         Task { @MainActor [weak self] in
+            self?.lastAnchoredButtonMidX = nil
             self?.stopPopoverDismissMonitors()
         }
     }
@@ -248,21 +253,42 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         }
     }
 
-    /// Re-centers the open NSPopover under the status bar button whenever the badge text
-    /// appears/disappears and causes the variable-length status item to shift horizontally.
+    private func currentStatusButtonScreenMidX() -> CGFloat? {
+        guard let button = statusItem?.button, let buttonWindow = button.window else { return nil }
+        let rectInWindow = button.convert(button.bounds, to: nil)
+        let rectOnScreen = buttonWindow.convertToScreen(rectInWindow)
+        return rectOnScreen.midX
+    }
+
+    /// Directly centers the open NSPopover window under the status bar button's current screen
+    /// midpoint whenever the task badge text appears, changes width, or disappears.
     private func realignPopoverToStatusButton() {
         Task { @MainActor [weak self] in
-            // Allow NSStatusBar to finish resizing and repositioning the status item window
-            try? await Task.sleep(for: .milliseconds(30))
-            guard let self,
-                  let popover = self.popover,
-                  popover.isShown,
-                  let button = self.statusItem?.button else { return }
-            let previousAnimates = popover.animates
-            popover.animates = false
-            popover.positioningRect = button.bounds
-            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-            popover.animates = previousAnimates
+            for delayMs in [30, 120, 250] {
+                try? await Task.sleep(for: .milliseconds(delayMs))
+                guard let self,
+                      let popover = self.popover,
+                      popover.isShown,
+                      let button = self.statusItem?.button,
+                      let popoverWindow = popover.contentViewController?.view.window,
+                      let newMidX = self.currentStatusButtonScreenMidX() else { return }
+
+                popover.positioningRect = button.bounds
+
+                let desiredOriginX = round(newMidX - popoverWindow.frame.width / 2.0)
+                var clampedX = desiredOriginX
+                if let screen = popoverWindow.screen ?? NSScreen.main {
+                    let minX = screen.visibleFrame.minX + 8
+                    let maxX = screen.visibleFrame.maxX - popoverWindow.frame.width - 8
+                    clampedX = min(max(desiredOriginX, minX), maxX)
+                }
+
+                if abs(popoverWindow.frame.origin.x - clampedX) > 0.5 {
+                    let nextOrigin = NSPoint(x: clampedX, y: popoverWindow.frame.origin.y)
+                    popoverWindow.setFrameOrigin(nextOrigin)
+                }
+                self.lastAnchoredButtonMidX = newMidX
+            }
         }
     }
 
@@ -310,6 +336,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
                 refreshPopoverContent(openSettings: true)
             }
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            lastAnchoredButtonMidX = currentStatusButtonScreenMidX()
             NSApp.activate(ignoringOtherApps: true)
             popover.contentViewController?.view.window?.makeKey()
             startPopoverDismissMonitors()
