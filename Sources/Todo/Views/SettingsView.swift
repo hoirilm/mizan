@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @Bindable var store: TodoStore
+    @Bindable var wellnessStore: WellnessStore
     let palette: AppPalette
     var onBack: () -> Void
 
@@ -113,6 +114,20 @@ struct SettingsView: View {
                         Divider().overlay(palette.divider)
 
                         settingsToggleRow(
+                            icon: "timer",
+                            title: "Timer Pomodoro di Menu Bar",
+                            subtitle: "Tampilkan hitung mundur saat sesi Pomodoro berjalan",
+                            isOn: Binding(
+                                get: { wellnessStore.preferences.showPomodoroInMenuBar },
+                                set: { value in
+                                    wellnessStore.updatePreferences { $0.showPomodoroInMenuBar = value }
+                                }
+                            )
+                        )
+
+                        Divider().overlay(palette.divider)
+
+                        settingsToggleRow(
                             icon: "dock.rectangle",
                             title: "Tampilkan Ikon di Dock",
                             subtitle: "Aktifkan bila ingin ikon Todo muncul juga di Dock bawah",
@@ -123,6 +138,137 @@ struct SettingsView: View {
                                 }
                             )
                         )
+                    }
+                    .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(palette.border, lineWidth: 1)
+                    )
+                }
+
+                // Pengingat & Wellness
+                settingsSection(title: "Pengingat, Minum, Berdiri & Sholat") {
+                    VStack(spacing: 0) {
+                        settingsToggleRow(
+                            icon: "speaker.wave.2.fill",
+                            title: "Suara Pengingat",
+                            subtitle: "Bunyikan suara lembut saat pengingat atau timer selesai",
+                            isOn: Binding(
+                                get: { wellnessStore.preferences.soundEnabled },
+                                set: { value in
+                                    wellnessStore.updatePreferences { $0.soundEnabled = value }
+                                }
+                            )
+                        )
+
+                        Divider().overlay(palette.divider)
+
+                        settingsToggleRow(
+                            icon: "bell.badge.fill",
+                            title: "Popup Banner Mengambang",
+                            subtitle: "Tampilkan banner dengan tombol aksi cepat di sudut layar",
+                            isOn: Binding(
+                                get: { wellnessStore.preferences.floatingBannerEnabled },
+                                set: { value in
+                                    wellnessStore.updatePreferences { $0.floatingBannerEnabled = value }
+                                }
+                            )
+                        )
+
+                        Divider().overlay(palette.divider)
+
+                        settingsChipPickerRow(
+                            icon: "drop.fill",
+                            title: "Interval Minum Air",
+                            options: [30, 45, 60, 90],
+                            selected: wellnessStore.preferences.waterIntervalMinutes,
+                            labelFor: { "\($0)m" },
+                            onSelect: { val in
+                                wellnessStore.updatePreferences { $0.waterIntervalMinutes = val }
+                            }
+                        )
+
+                        Divider().overlay(palette.divider)
+
+                        settingsChipPickerRow(
+                            icon: "cup.and.saucer.fill",
+                            title: "Target Gelas Harian",
+                            options: [6, 8, 10, 12],
+                            selected: wellnessStore.preferences.waterDailyGoalGlasses,
+                            labelFor: { "\($0)" },
+                            onSelect: { val in
+                                wellnessStore.updatePreferences { $0.waterDailyGoalGlasses = val }
+                            }
+                        )
+
+                        Divider().overlay(palette.divider)
+
+                        settingsChipPickerRow(
+                            icon: "figure.stand",
+                            title: "Interval Berdiri",
+                            options: [30, 45, 60, 90],
+                            selected: wellnessStore.preferences.standIntervalMinutes,
+                            labelFor: { "\($0)m" },
+                            onSelect: { val in
+                                wellnessStore.updatePreferences { $0.standIntervalMinutes = val }
+                            }
+                        )
+
+                        Divider().overlay(palette.divider)
+
+                        // Prayer minute offset correction (-5...+5)
+                        HStack(spacing: 10) {
+                            Image(systemName: "clock.arrow.2.circlepath")
+                                .font(.system(size: 13))
+                                .foregroundStyle(palette.accent)
+                                .frame(width: 22)
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Koreksi Jadwal Sholat")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(palette.textPrimary)
+                                Text("Sesuaikan -5 s/d +5 mnt dengan masjid sekitar")
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(palette.textMuted)
+                            }
+
+                            Spacer(minLength: 6)
+
+                            HStack(spacing: 6) {
+                                Button {
+                                    let next = max(-5, wellnessStore.preferences.prayerMinuteOffset - 1)
+                                    wellnessStore.updatePreferences { $0.prayerMinuteOffset = next }
+                                } label: {
+                                    Image(systemName: "minus")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .foregroundStyle(palette.textPrimary)
+                                        .frame(width: 22, height: 22)
+                                        .background(palette.subtleFill, in: Circle())
+                                }
+                                .buttonStyle(.plain)
+
+                                let offset = wellnessStore.preferences.prayerMinuteOffset
+                                Text(offset > 0 ? "+\(offset)m" : "\(offset)m")
+                                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                                    .monospacedDigit()
+                                    .foregroundStyle(palette.textPrimary)
+                                    .frame(minWidth: 32)
+
+                                Button {
+                                    let next = min(5, wellnessStore.preferences.prayerMinuteOffset + 1)
+                                    wellnessStore.updatePreferences { $0.prayerMinuteOffset = next }
+                                } label: {
+                                    Image(systemName: "plus")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .foregroundStyle(palette.textPrimary)
+                                        .frame(width: 22, height: 22)
+                                        .background(palette.subtleFill, in: Circle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
                     }
                     .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .overlay(
@@ -157,7 +303,7 @@ struct SettingsView: View {
                             .buttonStyle(.plain)
 
                             Button {
-                                AppUninstaller.confirmAndWipeDataOnly(store: store)
+                                AppUninstaller.confirmAndWipeDataOnly(store: store, wellnessStore: wellnessStore)
                             } label: {
                                 HStack(spacing: 6) {
                                     Image(systemName: "eraser")
@@ -179,7 +325,7 @@ struct SettingsView: View {
                         }
 
                         Button {
-                            AppUninstaller.confirmAndUninstallApp(store: store)
+                            AppUninstaller.confirmAndUninstallApp(store: store, wellnessStore: wellnessStore)
                         } label: {
                             HStack(spacing: 7) {
                                 Image(systemName: "trash.fill")
@@ -217,6 +363,52 @@ struct SettingsView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
         }
+    }
+
+    private func settingsChipPickerRow(
+        icon: String,
+        title: String,
+        options: [Int],
+        selected: Int,
+        labelFor: @escaping (Int) -> String,
+        onSelect: @escaping (Int) -> Void
+    ) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 12.5))
+                .foregroundStyle(palette.accent)
+                .frame(width: 22)
+
+            Text(title)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(palette.textPrimary)
+
+            Spacer(minLength: 4)
+
+            HStack(spacing: 4) {
+                ForEach(options, id: \.self) { opt in
+                    let isSel = opt == selected
+                    Button {
+                        withAnimation(.easeOut(duration: 0.14)) {
+                            onSelect(opt)
+                        }
+                    } label: {
+                        Text(labelFor(opt))
+                            .font(.system(size: 10.5, weight: isSel ? .semibold : .medium, design: .rounded))
+                            .foregroundStyle(isSel ? .white : palette.textSecondary)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3.5)
+                            .background(
+                                isSel ? palette.accentFill : palette.subtleFill,
+                                in: Capsule()
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9.5)
     }
 
     private func themeChip(_ theme: AppTheme) -> some View {

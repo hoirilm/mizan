@@ -13,6 +13,7 @@ final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
 @Observable
 final class NotchController {
     let store: TodoStore
+    let wellnessStore: WellnessStore
 
     var metrics: NotchMetrics
     var isExpanded: Bool = false
@@ -32,8 +33,9 @@ final class NotchController {
     private var resignActiveObserver: NSObjectProtocol?
     private var activeSpaceObserver: NSObjectProtocol?
 
-    init(store: TodoStore) {
+    init(store: TodoStore, wellnessStore: WellnessStore) {
         self.store = store
+        self.wellnessStore = wellnessStore
         self.metrics = NotchMetrics.detect()
     }
 
@@ -41,7 +43,7 @@ final class NotchController {
         let initialFrame = metrics.panelFrame(expanded: false)
         let panel = NotchPanel(contentRect: initialFrame)
 
-        let rootView = NotchContainerView(store: store, controller: self)
+        let rootView = NotchContainerView(store: store, wellnessStore: wellnessStore, controller: self)
         let hostingView = FirstMouseHostingView(rootView: rootView)
         hostingView.wantsLayer = true
         hostingView.layer?.backgroundColor = NSColor.clear.cgColor

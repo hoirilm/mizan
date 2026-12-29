@@ -2,6 +2,7 @@ import SwiftUI
 
 struct NotchContainerView: View {
     @Bindable var store: TodoStore
+    @Bindable var wellnessStore: WellnessStore
     @Bindable var controller: NotchController
 
     private var effectiveColorScheme: ColorScheme {
@@ -79,6 +80,7 @@ struct NotchContainerView: View {
                     if controller.isExpanded {
                         TodoPanelContentView(
                             store: store,
+                            wellnessStore: wellnessStore,
                             isPinned: $controller.isPinned,
                             focusQuickAddToken: controller.focusQuickAddToken,
                             openSettingsToken: controller.openSettingsToken,
@@ -143,7 +145,19 @@ struct NotchContainerView: View {
                     .frame(width: controller.metrics.physicalNotchWidth)
 
                 HStack(spacing: 4) {
-                    if remaining > 0 {
+                    if wellnessStore.shouldShowPomodoroInMenuBar {
+                        Text(wellnessStore.pomodoroTimeFormatted)
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(
+                                wellnessStore.pomodoroPhase == .focus ? Color.googleBlue : Color.googleGreen,
+                                in: Capsule()
+                            )
+                            .contentTransition(.numericText())
+                    } else if remaining > 0 {
                         Text("\(remaining)")
                             .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                             .monospacedDigit()
@@ -163,11 +177,21 @@ struct NotchContainerView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             HStack(spacing: 8) {
-                Image(systemName: "checkmark.circle.fill")
+                Image(systemName: wellnessStore.shouldShowPomodoroInMenuBar ? "timer" : "checkmark.circle.fill")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(remaining == 0 ? Color.googleGreen : Color.googleBlueLight)
+                    .foregroundStyle(
+                        wellnessStore.shouldShowPomodoroInMenuBar
+                            ? (wellnessStore.pomodoroPhase == .focus ? Color.googleBlueLight : Color.googleGreen)
+                            : (remaining == 0 ? Color.googleGreen : Color.googleBlueLight)
+                    )
 
-                if let next = store.nextDueTask {
+                if wellnessStore.shouldShowPomodoroInMenuBar {
+                    Text("\(wellnessStore.pomodoroPhase.title) · \(wellnessStore.pomodoroTimeFormatted)")
+                        .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.white.opacity(0.94))
+                        .contentTransition(.numericText())
+                } else if let next = store.nextDueTask {
                     Text(next.title)
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(.white.opacity(0.92))

@@ -4,6 +4,7 @@ import SwiftUI
 @MainActor
 final class MenuBarController: NSObject, NSPopoverDelegate {
     private let store: TodoStore
+    private let wellnessStore: WellnessStore
     private let notchController: NotchController
     private var statusItem: NSStatusItem?
     private var popover: NSPopover?
@@ -15,8 +16,9 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private var resignActiveObserver: NSObjectProtocol?
     private var activeSpaceObserver: NSObjectProtocol?
 
-    init(store: TodoStore, notchController: NotchController) {
+    init(store: TodoStore, wellnessStore: WellnessStore, notchController: NotchController) {
         self.store = store
+        self.wellnessStore = wellnessStore
         self.notchController = notchController
         super.init()
         setupPopover()
@@ -51,6 +53,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private func refreshPopoverContent(openSettings: Bool) {
         let view = TodoPanelContentView(
             store: store,
+            wellnessStore: wellnessStore,
             isPinned: .constant(false),
             focusQuickAddToken: 0,
             openSettingsToken: openSettings ? popoverOpenSettingsToken : 0,
@@ -79,6 +82,10 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             _ = store.preferences.showInDock
             _ = store.preferences.theme
             _ = store.systemIsDark
+            _ = wellnessStore.pomodoroIsRunning
+            _ = wellnessStore.pomodoroRemainingSeconds
+            _ = wellnessStore.pomodoroPhase
+            _ = wellnessStore.preferences.showPomodoroInMenuBar
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -240,13 +247,26 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         button.imageScaling = .scaleNone
         button.imagePosition = .imageLeading
 
+        var parts: [String] = []
         if store.preferences.showBadgeCountInMenuBar {
-            button.title = " \(count)"
+            parts.append("\(count)")
+        }
+        if wellnessStore.shouldShowPomodoroInMenuBar {
+            parts.append(wellnessStore.pomodoroTimeFormatted)
+        }
+
+        if !parts.isEmpty {
+            button.title = " " + parts.joined(separator: " · ")
             button.font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
         } else {
             button.title = ""
         }
-        button.toolTip = count == 0 ? "Todo — Semua tugas selesai" : "Todo — \(count) tugas tersisa"
+
+        let nextPrayer = wellnessStore.nextPrayerInfo.entry
+        let prayerStr = "\(nextPrayer.kind.name) \(PrayerTimeFormatter.hhmm(nextPrayer.time, city: wellnessStore.currentCity))"
+        button.toolTip = count == 0
+            ? "Todo — Semua tugas selesai · Sholat berikutnya: \(prayerStr)"
+            : "Todo — \(count) tugas tersisa · Sholat berikutnya: \(prayerStr)"
 
         if popover?.isShown == true {
             realignPopoverToStatusButton()
@@ -363,6 +383,21 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         quickAddItem.target = self
         menu.addItem(quickAddItem)
 
+        let pomoTitle = wellnessStore.pomodoroIsRunning
+            ? "Jeda Pomodoro (\(wellnessStore.pomodoroTimeFormatted))"
+            : "Mulai Pomodoro (\(wellnessStore.pomodoroTimeFormatted))"
+        let pomoItem = NSMenuItem(title: pomoTitle, action: #selector(menuTogglePomodoro), keyEquivalent: "")
+        pomoItem.target = self
+        menu.addItem(pomoItem)
+
+        let waterItem = NSMenuItem(title: "Catat +1 Gelas Air (\(wellnessStore.dailyLog.waterGlassesDrunk)/\(wellnessStore.preferences.waterDailyGoalGlasses))", action: #selector(menuLogWater), keyEquivalent: "")
+        waterItem.target = self
+        menu.addItem(waterItem)
+
+        let standItem = NSMenuItem(title: "Catat Sudah Berdiri (\(wellnessStore.dailyLog.standBreaksTaken)×)", action: #selector(menuLogStand), keyEquivalent: "")
+        standItem.target = self
+        menu.addItem(standItem)
+
         let settingsItem = NSMenuItem(title: "Pengaturan...", action: #selector(menuOpenSettings), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
@@ -453,12 +488,24 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         store.setTheme(theme)
     }
 
+    @objc private func menuTogglePomodoro() {
+        wellnessStore.togglePomodoro()
+    }
+
+    @objc private func menuLogWater() {
+        wellnessStore.logWaterGlass()
+    }
+
+    @objc private func menuLogStand() {
+        wellnessStore.logStandUp()
+    }
+
     @objc private func menuWipeData() {
-        AppUninstaller.confirmAndWipeDataOnly(store: store)
+        AppUninstaller.confirmAndWipeDataOnly(store: store, wellnessStore: wellnessStore)
     }
 
     @objc private func menuUninstall() {
-        AppUninstaller.confirmAndUninstallApp(store: store)
+        AppUninstaller.confirmAndUninstallApp(store: store, wellnessStore: wellnessStore)
     }
 
     @objc private func menuQuit() {

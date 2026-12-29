@@ -1,7 +1,32 @@
 import SwiftUI
 
+enum PanelSection: String, CaseIterable, Identifiable {
+    case tasks
+    case focus
+    case prayer
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .tasks: return "Tasks"
+        case .focus: return "Fokus"
+        case .prayer: return "Sholat"
+        }
+    }
+
+    var iconName: String {
+        switch self {
+        case .tasks: return "checklist"
+        case .focus: return "timer"
+        case .prayer: return "moon.stars.fill"
+        }
+    }
+}
+
 struct TodoPanelContentView: View {
     @Bindable var store: TodoStore
+    @Bindable var wellnessStore: WellnessStore
     @Binding var isPinned: Bool
     var focusQuickAddToken: Int
     var openSettingsToken: Int = 0
@@ -9,7 +34,9 @@ struct TodoPanelContentView: View {
     var onClose: () -> Void
 
     @Namespace private var tabIndicatorNamespace
+    @Namespace private var sectionIndicatorNamespace
 
+    @State private var activeSection: PanelSection = .tasks
     @State private var showingSettings = false
     @State private var isQuickAddExpanded = false
     @State private var newTaskTitle = ""
@@ -41,7 +68,7 @@ struct TodoPanelContentView: View {
     var body: some View {
         ZStack {
             if showingSettings {
-                SettingsView(store: store, palette: palette) {
+                SettingsView(store: store, wellnessStore: wellnessStore, palette: palette) {
                     withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
                         showingSettings = false
                     }
@@ -51,7 +78,7 @@ struct TodoPanelContentView: View {
                     removal: .move(edge: .trailing).combined(with: .opacity)
                 ))
             } else {
-                tasksMainView
+                mainTabbedView
                     .transition(.asymmetric(
                         insertion: .move(edge: .leading).combined(with: .opacity),
                         removal: .move(edge: .leading).combined(with: .opacity)
@@ -65,6 +92,7 @@ struct TodoPanelContentView: View {
         .onChange(of: focusQuickAddToken) { _, _ in
             withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
                 showingSettings = false
+                activeSection = .tasks
                 isQuickAddExpanded = true
             }
             quickAddFocused = true
@@ -83,9 +111,73 @@ struct TodoPanelContentView: View {
         }
     }
 
-    private var tasksMainView: some View {
+    private var mainTabbedView: some View {
         VStack(spacing: 0) {
             topHeaderBar
+            sectionSwitcherBar
+
+            switch activeSection {
+            case .tasks:
+                tasksContentBody
+            case .focus:
+                FocusWellnessView(todoStore: store, wellnessStore: wellnessStore, palette: palette)
+            case .prayer:
+                PrayerScheduleView(wellnessStore: wellnessStore, palette: palette)
+            }
+        }
+    }
+
+    private var sectionSwitcherBar: some View {
+        HStack(spacing: 4) {
+            ForEach(PanelSection.allCases) { section in
+                let selected = activeSection == section
+                Button {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                        activeSection = section
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: section.iconName)
+                            .font(.system(size: 10.5, weight: .semibold))
+                        Text(section.title)
+                            .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
+
+                        if section == .focus && wellnessStore.pomodoroIsRunning {
+                            Text(wellnessStore.pomodoroTimeFormatted)
+                                .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(selected ? .white : palette.accent)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(
+                                    selected ? Color.white.opacity(0.22) : palette.accentFill.opacity(0.15),
+                                    in: Capsule()
+                                )
+                        }
+                    }
+                    .foregroundStyle(selected ? .white : palette.textSecondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                    .background {
+                        if selected {
+                            Capsule()
+                                .fill(palette.accentFill)
+                                .matchedGeometryEffect(id: "activeSectionPill", in: sectionIndicatorNamespace)
+                        }
+                    }
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(3)
+        .background(palette.subtleFill, in: Capsule())
+        .padding(.horizontal, 14)
+        .padding(.bottom, 6)
+    }
+
+    private var tasksContentBody: some View {
+        VStack(spacing: 0) {
             listTabsBar
 
             if isCreatingList {

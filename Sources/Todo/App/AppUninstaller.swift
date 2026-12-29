@@ -27,8 +27,8 @@ enum AppUninstaller {
         return urls
     }
 
-    /// Removes all local tasks, preferences, caches, and UserDefaults without removing the app bundle.
-    static func wipeLocalDataOnly(store: TodoStore) {
+    /// Removes all local tasks, wellness data, preferences, caches, and UserDefaults without removing the app bundle.
+    static func wipeLocalDataOnly(store: TodoStore, wellnessStore: WellnessStore? = nil) {
         let fm = FileManager.default
         for url in localDataPaths(storageDirectory: store.storageDirectoryURL) {
             try? fm.removeItem(at: url)
@@ -37,15 +37,16 @@ enum AppUninstaller {
         UserDefaults.standard.removePersistentDomain(forName: legacyBundleIdentifier)
         UserDefaults.standard.synchronize()
         store.resetToEmptyState()
+        wellnessStore?.resetAllData()
     }
 
     /// Presents a native confirmation dialog to wipe all local data only.
-    static func confirmAndWipeDataOnly(store: TodoStore) {
+    static func confirmAndWipeDataOnly(store: TodoStore, wellnessStore: WellnessStore? = nil) {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = "Hapus Semua Data Lokal?"
         alert.informativeText = """
-        Semua daftar tugas, subtask, dan pengaturan Todo yang tersimpan di Mac ini akan dihapus permanen. Aplikasi tetap terpasang.
+        Semua daftar tugas, subtask, data Pomodoro/pengingat, dan pengaturan Todo yang tersimpan di Mac ini akan dihapus permanen. Aplikasi tetap terpasang.
         """
         alert.addButton(withTitle: "Hapus Semua Data")
         alert.addButton(withTitle: "Batal")
@@ -55,12 +56,12 @@ enum AppUninstaller {
         let response = alert.runModal()
         guard response == .alertFirstButtonReturn else { return }
 
-        wipeLocalDataOnly(store: store)
+        wipeLocalDataOnly(store: store, wellnessStore: wellnessStore)
     }
 
     /// Presents a native confirmation dialog and performs a full uninstall:
     /// wipes all local data/caches/preferences AND removes Todo.app, then quits.
-    static func confirmAndUninstallApp(store: TodoStore) {
+    static func confirmAndUninstallApp(store: TodoStore, wellnessStore: WellnessStore? = nil) {
         let runningAppURL = Bundle.main.bundleURL
         let isRunningFromAppBundle = runningAppURL.pathExtension.lowercased() == "app"
         let applicationsAppURL = URL(fileURLWithPath: "/Applications/Todo.app")
@@ -103,11 +104,12 @@ enum AppUninstaller {
         let response = alert.runModal()
         guard response == .alertFirstButtonReturn else { return }
 
-        performUninstall(store: store, bundleTargets: bundleTargets)
+        performUninstall(store: store, wellnessStore: wellnessStore, bundleTargets: bundleTargets)
     }
 
-    private static func performUninstall(store: TodoStore, bundleTargets: [URL]) {
+    private static func performUninstall(store: TodoStore, wellnessStore: WellnessStore?, bundleTargets: [URL]) {
         store.suppressPersistence = true
+        wellnessStore?.suppressPersistence = true
 
         let fm = FileManager.default
         for url in localDataPaths(storageDirectory: store.storageDirectoryURL) {

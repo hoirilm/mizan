@@ -3,17 +3,25 @@ import AppKit
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var store: TodoStore!
+    private var wellnessStore: WellnessStore!
+    private var reminderBannerController: ReminderBannerController!
     private var notchController: NotchController!
     private var menuBarController: MenuBarController!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         store = TodoStore()
+        wellnessStore = WellnessStore()
+        reminderBannerController = ReminderBannerController(todoStore: store, wellnessStore: wellnessStore)
+        wellnessStore.onTriggerReminder = { [weak self] banner in
+            self?.reminderBannerController.trigger(banner)
+        }
+
         NSApp.setActivationPolicy(store.preferences.showInDock ? .regular : .accessory)
         setupMainMenu()
 
-        notchController = NotchController(store: store)
+        notchController = NotchController(store: store, wellnessStore: wellnessStore)
         notchController.setupPanel()
-        menuBarController = MenuBarController(store: store, notchController: notchController)
+        menuBarController = MenuBarController(store: store, wellnessStore: wellnessStore, notchController: notchController)
 
         // When launched explicitly in Menu Bar Only mode, open the popover once so
         // the user immediately sees Todo has launched.
@@ -79,6 +87,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         store.save()
+        wellnessStore.save()
+        wellnessStore.teardown()
+        reminderBannerController.dismiss()
         notchController.teardown()
     }
 
