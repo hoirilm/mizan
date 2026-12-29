@@ -1,35 +1,12 @@
 import AppKit
+import QuartzCore
 import SwiftUI
 
-/// Custom NSHostingView that:
-/// 1. Accepts first mouse click even when the panel is non-key (instant checkbox/button response after hover).
-/// 2. Restricts hit-testing strictly to the visible notch rect so the panel can stay at a constant
-///    centered frame (eliminating all top-left AppKit frame-resize glitches) while passing clicks
-///    in transparent areas straight through to apps underneath.
+/// Custom NSHostingView that accepts first mouse click even when the panel is non-key,
+/// ensuring checkboxes and buttons respond immediately on the very first click after hover.
 final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
-    var activeHitSizeProvider: (() -> CGSize)?
-
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         true
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        if let sizeProvider = activeHitSizeProvider {
-            let localPoint = convert(point, from: superview)
-            let activeSize = sizeProvider()
-            // NSHostingView uses flipped coordinates (y = 0 at top)
-            let topY: CGFloat = isFlipped ? 0.0 : (bounds.height - activeSize.height)
-            let activeRect = CGRect(
-                x: (bounds.width - activeSize.width) / 2.0,
-                y: topY,
-                width: activeSize.width,
-                height: activeSize.height
-            )
-            guard activeRect.contains(localPoint) else {
-                return nil
-            }
-        }
-        return super.hitTest(point)
     }
 }
 
@@ -49,10 +26,16 @@ final class NotchController {
     var requestedSectionToken: Int = 0
 
     private var hasUserClickedInside: Bool = false
+    private var suppressHoverUntil: Date = .distantPast
+    private var isPanelAtExpandedFrame: Bool = false
+    private var isPendingExpand: Bool = false
+    private var expandGeneration: Int = 0
+
     private var panel: NotchPanel?
+    private var hostingView: FirstMouseHostingView<NotchContainerView>?
     private var hoverOpenTask: Task<Void, Never>?
     private var hoverCloseTask: Task<Void, Never>?
-    private var hideAfterCollapseTask: Task<Void, Never>?
+    private var shrinkFrameWorkItem: DispatchWorkItem?
     private var globalClickMonitor: Any?
     private var localKeyMonitor: Any?
     private var localMouseMonitor: Any?
@@ -65,52 +48,44 @@ final class NotchController {
         self.metrics = NotchMetrics.detect()
     }
 
-    /// Current visible notch silhouette bounds used for transparent click pass-through.
-    var activeVisibleSize: CGSize {
-        if isExpanded {
-            return CGSize(
-                width: metrics.expandedWidth + 32,
-                height: metrics.expandedHeight + 4
-            )
-        } else {
-            return CGSize(
-                width: metrics.collapsedWidth + 24,
-                height: metrics.collapsedHeight + 4
-            )
-        }
-    }
-
     func setupPanel() {
-        // Always keep the panel at the constant centered expanded frame so expand/collapse
-        // animations morph 100% symmetrically from top-center with zero AppKit resize jitter.
-        let fixedFrame = metrics.panelFrame(expanded: true)
-        let panel = NotchPanel(contentRect: fixedFrame)
+        let collapsedFrame = metrics.panelFrame(expanded: false)
+        let panel = NotchPanel(contentRect: collapsedFrame)
+        isPanelAtExpandedFrame = false
 
         let rootView = NotchContainerView(store: store, wellnessStore: wellnessStore, controller: self)
-        let hostingView = FirstMouseHostingView(rootView: rootView)
-        hostingView.activeHitSizeProvider = { [weak self] in
-            MainActor.assumeIsolated {
-                self?.activeVisibleSize ?? .zero
-            }
-        }
-        hostingView.wantsLayer = true
-        hostingView.layer?.backgroundColor = NSColor.clear.cgColor
-        panel.contentView = hostingView
+        let hosting = FirstMouseHostingView(rootView: rootView)
+        hosting.sizingOptions = []
+        hosting.wantsLayer = true
+        hosting.layer?.backgroundColor = NSColor.clear.cgColor
+        panel.contentView = hosting
 
+        self.hostingView = hosting
         self.panel = panel
+        applyAppearance()
         applyVisibilityPreference()
         installMonitors()
     }
 
+    func applyAppearance() {
+        guard let panel else { return }
+        let desiredName: NSAppearance.Name = store.resolvedColorScheme == .dark ? .darkAqua : .aqua
+        if panel.appearance?.name != desiredName {
+            panel.appearance = NSAppearance(named: desiredName)
+        }
+    }
+
     func applyVisibilityPreference() {
         guard let panel else { return }
-        panel.appearance = NSAppearance(named: store.resolvedColorScheme == .dark ? .darkAqua : .aqua)
+        applyAppearance()
         if store.preferences.isNotchEnabled {
-            panel.orderFrontRegardless()
+            if !panel.isVisible {
+                panel.orderFrontRegardless()
+            }
         } else {
             if isExpanded {
                 collapse(force: true)
-            } else {
+            } else if panel.isVisible {
                 panel.orderOut(nil)
             }
         }
@@ -119,10 +94,10 @@ final class NotchController {
     func refreshScreenMetrics() {
         let updated = NotchMetrics.detect()
         self.metrics = updated
-        panel?.setFrame(updated.panelFrame(expanded: true), display: true)
+        panel?.setFrame(updated.panelFrame(expanded: isPanelAtExpandedFrame), display: true)
     }
 
-    // MARK: - Open / Close (Symmetrical Fluid Springs)
+    // MARK: - Open / Close (Zero-Jump Symmetrical Top-Center Spring)
 
     func expand(
         interactive: Bool,
@@ -132,7 +107,8 @@ final class NotchController {
     ) {
         hoverOpenTask?.cancel()
         hoverCloseTask?.cancel()
-        hideAfterCollapseTask?.cancel()
+        shrinkFrameWorkItem?.cancel()
+        shrinkFrameWorkItem = nil
 
         if interactive {
             hasUserClickedInside = true
@@ -143,14 +119,41 @@ final class NotchController {
             requestedSectionToken += 1
         }
 
-        // Only update screen frame if screen actually changed (never shifts mid-animation)
+        // If already expanded, just ensure key focus / requested tokens without re-animating
+        if isExpanded {
+            if interactive, let panel {
+                panel.orderFrontRegardless()
+                NSApp.activate(ignoringOtherApps: true)
+                panel.makeKeyAndOrderFront(nil)
+            }
+            if focusQuickAdd { focusQuickAddToken += 1 }
+            if openSettings { openSettingsToken += 1 }
+            return
+        }
+
+        expandGeneration += 1
+        let currentGen = expandGeneration
+        isPendingExpand = true
+
         let detected = NotchMetrics.detect()
         if detected != metrics {
             metrics = detected
-            panel?.setFrame(detected.panelFrame(expanded: true), display: false)
         }
 
         if let panel {
+            if !isPanelAtExpandedFrame {
+                // Phase 1: Silently resize the transparent panel to the centered expanded frame
+                // WITHOUT implicit CoreAnimation while the pill is still collapsed at top-center.
+                // Because both frames share the exact same midX & maxY, the pill stays at the
+                // exact same screen pixel with zero jump!
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                panel.setFrame(metrics.panelFrame(expanded: true), display: true)
+                hostingView?.layoutSubtreeIfNeeded()
+                CATransaction.commit()
+                isPanelAtExpandedFrame = true
+            }
+
             panel.orderFrontRegardless()
             if interactive {
                 NSApp.activate(ignoringOtherApps: true)
@@ -158,21 +161,25 @@ final class NotchController {
             }
         }
 
-        withAnimation(.spring(duration: 0.46, bounce: 0.16)) {
-            isExpanded = true
-        }
-
-        if focusQuickAdd {
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(160))
-                self.focusQuickAddToken += 1
+        // Phase 2: On the next runloop tick (after AppKit commits the centered expanded frame),
+        // run the pure symmetrical top-center SwiftUI spring!
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.expandGeneration == currentGen else { return }
+            self.isPendingExpand = false
+            withAnimation(.spring(duration: 0.42, bounce: 0.14)) {
+                self.isExpanded = true
             }
-        }
-
-        if openSettings {
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(80))
-                self.openSettingsToken += 1
+            if focusQuickAdd {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+                    guard let self, self.expandGeneration == currentGen, self.isExpanded else { return }
+                    self.focusQuickAddToken += 1
+                }
+            }
+            if openSettings {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in
+                    guard let self, self.expandGeneration == currentGen, self.isExpanded else { return }
+                    self.openSettingsToken += 1
+                }
             }
         }
     }
@@ -182,24 +189,56 @@ final class NotchController {
 
         hoverOpenTask?.cancel()
         hoverCloseTask?.cancel()
-        hideAfterCollapseTask?.cancel()
+        shrinkFrameWorkItem?.cancel()
+        shrinkFrameWorkItem = nil
         hasUserClickedInside = false
+        isPendingExpand = false
+        expandGeneration += 1
+        let collapseGen = expandGeneration
 
-        withAnimation(.spring(duration: 0.34, bounce: 0.05)) {
-            isExpanded = false
+        if force {
+            // Brief hover cooldown so closing via chevron/menu bar doesn't immediately re-open
+            suppressHoverUntil = Date().addingTimeInterval(0.55)
         }
 
-        if !store.preferences.isNotchEnabled {
-            hideAfterCollapseTask = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .milliseconds(380))
-                guard let self, !self.isExpanded, !self.store.preferences.isNotchEnabled else { return }
+        if let panel {
+            panel.makeFirstResponder(nil)
+            if panel.isKeyWindow {
+                panel.resignKey()
+            }
+        }
+
+        if isExpanded {
+            withAnimation(.spring(duration: 0.30, bounce: 0.04)) {
+                isExpanded = false
+            }
+        }
+
+        // After the collapse spring settles, shrink the panel back to the compact pill rect
+        // so it NEVER overlaps the macOS Menu Bar or apps beneath it.
+        let work = DispatchWorkItem { [weak self] in
+            guard let self,
+                  self.expandGeneration == collapseGen,
+                  !self.isExpanded,
+                  !self.isPendingExpand else { return }
+            if let panel = self.panel, self.isPanelAtExpandedFrame {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                panel.setFrame(self.metrics.panelFrame(expanded: false), display: true)
+                self.hostingView?.layoutSubtreeIfNeeded()
+                CATransaction.commit()
+                self.isPanelAtExpandedFrame = false
+            }
+            if !self.store.preferences.isNotchEnabled {
                 self.panel?.orderOut(nil)
             }
         }
+        shrinkFrameWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.34, execute: work)
     }
 
     func toggle(focusQuickAdd: Bool = false) {
-        if isExpanded {
+        if isExpanded || isPendingExpand {
             collapse(force: true)
         } else {
             expand(interactive: true, focusQuickAdd: focusQuickAdd)
@@ -221,11 +260,21 @@ final class NotchController {
 
         if hovering {
             hoverCloseTask?.cancel()
-            if !isExpanded && store.preferences.hoverToOpen && store.preferences.isNotchEnabled {
+            guard Date() >= suppressHoverUntil else { return }
+            if !isExpanded && !isPendingExpand && store.preferences.hoverToOpen && store.preferences.isNotchEnabled {
                 hoverOpenTask?.cancel()
                 hoverOpenTask = Task { @MainActor [weak self] in
-                    try? await Task.sleep(for: .milliseconds(160))
-                    guard let self, self.isHovering, !self.isExpanded else { return }
+                    do {
+                        try await Task.sleep(for: .milliseconds(180))
+                    } catch {
+                        return
+                    }
+                    guard let self,
+                          !Task.isCancelled,
+                          self.isHovering,
+                          !self.isExpanded,
+                          !self.isPendingExpand,
+                          Date() >= self.suppressHoverUntil else { return }
                     self.expand(interactive: false)
                 }
             }
@@ -234,8 +283,17 @@ final class NotchController {
             if isExpanded && !isPinned && !hasUserClickedInside {
                 hoverCloseTask?.cancel()
                 hoverCloseTask = Task { @MainActor [weak self] in
-                    try? await Task.sleep(for: .milliseconds(420))
-                    guard let self, !self.isHovering, self.isExpanded, !self.isPinned, !self.hasUserClickedInside else { return }
+                    do {
+                        try await Task.sleep(for: .milliseconds(420))
+                    } catch {
+                        return
+                    }
+                    guard let self,
+                          !Task.isCancelled,
+                          !self.isHovering,
+                          self.isExpanded,
+                          !self.isPinned,
+                          !self.hasUserClickedInside else { return }
                     self.collapse()
                 }
             }
@@ -253,16 +311,6 @@ final class NotchController {
                 let mouseLoc = NSEvent.mouseLocation
                 let clickedOwnWindow = NSApp.windows.contains { window in
                     guard window.isVisible else { return false }
-                    if window === self.panel {
-                        let vis = self.activeVisibleSize
-                        let visibleRect = CGRect(
-                            x: window.frame.midX - vis.width / 2.0,
-                            y: window.frame.maxY - vis.height,
-                            width: vis.width,
-                            height: vis.height
-                        )
-                        return visibleRect.contains(mouseLoc)
-                    }
                     return window.frame.contains(mouseLoc)
                 }
                 if !clickedOwnWindow {
@@ -326,6 +374,10 @@ final class NotchController {
     }
 
     func teardown() {
+        hoverOpenTask?.cancel()
+        hoverCloseTask?.cancel()
+        shrinkFrameWorkItem?.cancel()
+        shrinkFrameWorkItem = nil
         if let globalClickMonitor {
             NSEvent.removeMonitor(globalClickMonitor)
         }

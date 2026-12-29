@@ -28,12 +28,6 @@ struct NotchContainerView: View {
         AppPalette(colorScheme: effectiveColorScheme)
     }
 
-    private var morphAnimation: Animation {
-        controller.isExpanded
-            ? .spring(duration: 0.46, bounce: 0.16)
-            : .spring(duration: 0.34, bounce: 0.05)
-    }
-
     private var earRadius: CGFloat {
         controller.isExpanded ? 16 : 10
     }
@@ -55,20 +49,6 @@ struct NotchContainerView: View {
             : controller.metrics.collapsedHeight
     }
 
-    /// Rotates every 6 seconds using WellnessStore's existing 1s heartbeat (zero extra timers!).
-    private var activeTickerPage: NotchTickerPage {
-        let seconds = Int(wellnessStore.now.timeIntervalSince1970)
-        let idx = (seconds / 6) % NotchTickerPage.allCases.count
-        return NotchTickerPage(rawValue: idx) ?? .tasks
-    }
-
-    /// Highlights prayer automatically when next prayer is within 15 minutes.
-    private var isPrayerImminent: Bool {
-        guard wellnessStore.preferences.prayerReminderEnabled else { return false }
-        let secs = wellnessStore.nextPrayerInfo.entry.time.timeIntervalSince(wellnessStore.now)
-        return secs > 0 && secs <= 15 * 60
-    }
-
     private var pomoColor: Color {
         wellnessStore.pomodoroPhase == .focus ? Color.googleBlueLight : Color.googleGreen
     }
@@ -78,8 +58,7 @@ struct NotchContainerView: View {
 
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
-                // Collapsed pill stays pitch-black to blend into the top bezel/camera notch;
-                // expanded surface adapts cleanly to Dark or Light theme.
+                // Silhouette background morphs symmetrically from top-center via NotchController's explicit withAnimation
                 shape
                     .fill(
                         LinearGradient(
@@ -105,56 +84,49 @@ struct NotchContainerView: View {
                         y: controller.isExpanded ? 11 : 2
                     )
 
+                // Keep TodoPanelContentView permanently mounted (zero teardown/re-mount lag or IMKClient hang
+                // during rapid clicks!) and cross-fade/scale cleanly inside the clipped notch silhouette.
                 ZStack(alignment: .top) {
-                    // Expanded content unfolds symmetrically from top-center with smooth opacity + soft scale
-                    if controller.isExpanded {
-                        TodoPanelContentView(
-                            store: store,
-                            wellnessStore: wellnessStore,
-                            isPinned: $controller.isPinned,
-                            focusQuickAddToken: controller.focusQuickAddToken,
-                            openSettingsToken: controller.openSettingsToken,
-                            requestedSection: controller.requestedSection,
-                            requestedSectionToken: controller.requestedSectionToken,
-                            showsNotchChrome: true,
-                            onClose: { controller.collapse(force: true) }
-                        )
-                        .padding(.horizontal, earRadius)
-                        .frame(
-                            width: controller.metrics.expandedWidth + earRadius * 2,
-                            height: controller.metrics.expandedHeight,
-                            alignment: .top
-                        )
-                        .transition(
-                            .asymmetric(
-                                insertion: .opacity
-                                    .combined(with: .scale(scale: 0.90, anchor: .top))
-                                    .combined(with: .offset(y: -10)),
-                                removal: .opacity
-                                    .combined(with: .scale(scale: 0.92, anchor: .top))
-                            )
-                        )
-                    }
+                    TodoPanelContentView(
+                        store: store,
+                        wellnessStore: wellnessStore,
+                        isPinned: $controller.isPinned,
+                        focusQuickAddToken: controller.focusQuickAddToken,
+                        openSettingsToken: controller.openSettingsToken,
+                        requestedSection: controller.requestedSection,
+                        requestedSectionToken: controller.requestedSectionToken,
+                        showsNotchChrome: true,
+                        onClose: { controller.collapse(force: true) }
+                    )
+                    .padding(.horizontal, 16)
+                    .frame(
+                        width: controller.metrics.expandedWidth + 32,
+                        height: controller.metrics.expandedHeight,
+                        alignment: .top
+                    )
+                    .opacity(controller.isExpanded ? 1 : 0)
+                    .scaleEffect(controller.isExpanded ? 1.0 : 0.92, anchor: .top)
+                    .allowsHitTesting(controller.isExpanded)
 
-                    // Collapsed live ticker glides out/in smoothly from top-center
-                    if !controller.isExpanded {
-                        collapsedPillContent
-                            .padding(.horizontal, earRadius)
-                            .frame(
-                                width: controller.metrics.collapsedWidth + earRadius * 2,
-                                height: controller.metrics.collapsedHeight,
-                                alignment: .center
-                            )
-                            .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: .top)))
-                    }
+                    NotchCollapsedPillView(
+                        store: store,
+                        wellnessStore: wellnessStore,
+                        controller: controller
+                    )
+                    .padding(.horizontal, 10)
+                    .frame(
+                        width: controller.metrics.collapsedWidth + 20,
+                        height: controller.metrics.collapsedHeight,
+                        alignment: .center
+                    )
+                    .opacity(controller.isExpanded ? 0 : 1)
+                    .allowsHitTesting(!controller.isExpanded)
                 }
                 .frame(width: currentWidth, height: currentHeight, alignment: .top)
                 .clipShape(shape)
             }
             .frame(width: currentWidth, height: currentHeight, alignment: .top)
             .contentShape(shape)
-            .animation(morphAnimation, value: controller.isExpanded)
-            .animation(.easeInOut(duration: 0.22), value: store.preferences.theme)
             .onHover { hovering in
                 controller.handleHoverChanged(hovering)
             }
@@ -170,20 +142,37 @@ struct NotchContainerView: View {
         if wellnessStore.pomodoroIsRunning {
             return pomoColor.opacity(0.42)
         }
-        if isPrayerImminent {
-            return Color.googleStar.opacity(0.45)
-        }
         return controller.isHovering ? Color.googleBlueLight.opacity(0.34) : Color.white.opacity(0.09)
     }
+}
 
-    // MARK: - Collapsed Interactive Notch Pill
+/// Isolated subview for the collapsed live ticker so 1-second `wellnessStore.now` ticks
+/// ONLY re-evaluate this lightweight 32pt pill — NEVER re-evaluating the whole NotchContainerView!
+private struct NotchCollapsedPillView: View {
+    @Bindable var store: TodoStore
+    @Bindable var wellnessStore: WellnessStore
+    @Bindable var controller: NotchController
 
-    @ViewBuilder
-    private var collapsedPillContent: some View {
+    private var activeTickerPage: NotchTickerPage {
+        let seconds = Int(wellnessStore.now.timeIntervalSince1970)
+        let idx = (seconds / 6) % NotchTickerPage.allCases.count
+        return NotchTickerPage(rawValue: idx) ?? .tasks
+    }
+
+    private var isPrayerImminent: Bool {
+        guard wellnessStore.preferences.prayerReminderEnabled else { return false }
+        let secs = wellnessStore.nextPrayerInfo.entry.time.timeIntervalSince(wellnessStore.now)
+        return secs > 0 && secs <= 15 * 60
+    }
+
+    private var pomoColor: Color {
+        wellnessStore.pomodoroPhase == .focus ? Color.googleBlueLight : Color.googleGreen
+    }
+
+    var body: some View {
         let remaining = store.totalIncompleteCount
 
         if controller.metrics.hasPhysicalNotch {
-            // Hugs the physical MacBook camera notch with interactive left/right wings
             HStack(spacing: 0) {
                 Button {
                     let target: PanelSection = wellnessStore.pomodoroIsRunning
@@ -229,7 +218,6 @@ struct NotchContainerView: View {
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 2)
                                 .background(pomoColor.opacity(0.9), in: Capsule())
-                                .contentTransition(.numericText())
                         } else if isPrayerImminent {
                             Text(PrayerTimeFormatter.hhmm(wellnessStore.nextPrayerInfo.entry.time, city: wellnessStore.currentCity))
                                 .font(.system(size: 10, weight: .bold, design: .rounded))
@@ -246,7 +234,6 @@ struct NotchContainerView: View {
                                     (remaining == 0 ? Color.googleGreen : Color.googleBlue).opacity(0.9),
                                     in: Capsule()
                                 )
-                                .contentTransition(.numericText())
                         }
                     }
                     .frame(width: 52, height: controller.metrics.collapsedHeight)
@@ -256,7 +243,6 @@ struct NotchContainerView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            // Minimal, fixed-size Dynamic Island pill with live multi-feature ticker
             ZStack(alignment: .bottom) {
                 Button {
                     let target: PanelSection
@@ -276,7 +262,6 @@ struct NotchContainerView: View {
                 }
                 .buttonStyle(.plain)
 
-                // Subtle bottom progress bar embedded inside the fixed 32pt height
                 if wellnessStore.isPomodoroActive {
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
@@ -309,7 +294,6 @@ struct NotchContainerView: View {
                         .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(.white.opacity(0.95))
-                        .contentTransition(.numericText())
                         .lineLimit(1)
                 }
                 .id("ticker-pomo")
@@ -393,8 +377,7 @@ struct NotchContainerView: View {
                 removal: .move(edge: .top).combined(with: .opacity)
             )
         )
-        .animation(.spring(response: 0.42, dampingFraction: 0.86), value: activeTickerPage)
-        .animation(.easeInOut(duration: 0.25), value: wellnessStore.pomodoroIsRunning)
+        .animation(.spring(response: 0.40, dampingFraction: 0.86), value: activeTickerPage)
         .clipped()
     }
 }

@@ -10,6 +10,11 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private var popover: NSPopover?
     private var popoverOpenSettingsToken: Int = 0
     private var lastAnchoredButtonMidX: CGFloat?
+    private var lastButtonTitle: String?
+    private var lastButtonFilled: Bool?
+    private var lastButtonToolTip: String?
+    private lazy var filledStatusIcon: NSImage = makeStatusBarIcon(filled: true)
+    private lazy var emptyStatusIcon: NSImage = makeStatusBarIcon(filled: false)
 
     private var globalClickMonitor: Any?
     private var localKeyMonitor: Any?
@@ -25,7 +30,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         setupStatusItem()
         applyDockPolicy()
         applyPopoverAppearance()
-        observeStateUpdates()
+        observeBadgeUpdates()
+        observePreferenceUpdates()
         observeAppDeactivation()
     }
 
@@ -67,21 +73,28 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     private func applyPopoverAppearance() {
-        let resolvedAppearance = NSAppearance(named: store.resolvedColorScheme == .dark ? .darkAqua : .aqua)
-        NSApp.appearance = store.preferences.theme.nsAppearance
-        popover?.appearance = resolvedAppearance
-        popover?.contentViewController?.view.window?.appearance = resolvedAppearance
+        let desiredAppAppearance = store.preferences.theme.nsAppearance
+        if NSApp.appearance?.name != desiredAppAppearance?.name {
+            NSApp.appearance = desiredAppAppearance
+        }
+
+        let desiredPopoverName: NSAppearance.Name = store.resolvedColorScheme == .dark ? .darkAqua : .aqua
+        if popover?.appearance?.name != desiredPopoverName {
+            let resolvedAppearance = NSAppearance(named: desiredPopoverName)
+            popover?.appearance = resolvedAppearance
+            popover?.contentViewController?.view.window?.appearance = resolvedAppearance
+        } else if let popWindow = popover?.contentViewController?.view.window,
+                  popWindow.appearance?.name != desiredPopoverName {
+            popWindow.appearance = NSAppearance(named: desiredPopoverName)
+        }
     }
 
-    private func observeStateUpdates() {
+    /// Lightweight observer strictly for Menu Bar icon/text updates (task count & Pomodoro countdown).
+    /// NEVER mutates NSApp.appearance, Dock policy, or Notch panel visibility on 1-second timer ticks!
+    private func observeBadgeUpdates() {
         withObservationTracking {
             _ = store.totalIncompleteCount
             _ = store.preferences.showBadgeCountInMenuBar
-            _ = store.preferences.displayMode
-            _ = store.preferences.showNotchPill
-            _ = store.preferences.showInDock
-            _ = store.preferences.theme
-            _ = store.systemIsDark
             _ = wellnessStore.pomodoroIsRunning
             _ = wellnessStore.pomodoroRemainingSeconds
             _ = wellnessStore.pomodoroPhase
@@ -90,10 +103,26 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.updateButtonAppearance()
+                self.observeBadgeUpdates()
+            }
+        }
+    }
+
+    /// Separate observer for infrequent preference/theme changes.
+    private func observePreferenceUpdates() {
+        withObservationTracking {
+            _ = store.preferences.displayMode
+            _ = store.preferences.showNotchPill
+            _ = store.preferences.showInDock
+            _ = store.preferences.theme
+            _ = store.systemIsDark
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
                 self.notchController.applyVisibilityPreference()
                 self.applyDockPolicy()
                 self.applyPopoverAppearance()
-                self.observeStateUpdates()
+                self.observePreferenceUpdates()
             }
         }
     }
@@ -246,10 +275,14 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     func updateButtonAppearance() {
         guard let button = statusItem?.button else { return }
         let count = store.totalIncompleteCount
+        let filled = count > 0
 
-        button.image = makeStatusBarIcon(filled: count > 0)
-        button.imageScaling = .scaleNone
-        button.imagePosition = .imageLeading
+        if lastButtonFilled != filled {
+            button.image = filled ? filledStatusIcon : emptyStatusIcon
+            button.imageScaling = .scaleNone
+            button.imagePosition = .imageLeading
+            lastButtonFilled = filled
+        }
 
         var parts: [String] = []
         if store.preferences.showBadgeCountInMenuBar {
@@ -259,20 +292,27 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             parts.append(wellnessStore.pomodoroTimeFormatted)
         }
 
-        if !parts.isEmpty {
-            button.title = " " + parts.joined(separator: " · ")
-            button.font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-        } else {
-            button.title = ""
+        let newTitle = parts.isEmpty ? "" : (" " + parts.joined(separator: " · "))
+        let titleLengthChanged = (lastButtonTitle?.count != newTitle.count)
+        if lastButtonTitle != newTitle {
+            button.title = newTitle
+            if !newTitle.isEmpty {
+                button.font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+            }
+            lastButtonTitle = newTitle
         }
 
         let nextPrayer = wellnessStore.nextPrayerInfo.entry
         let prayerStr = "\(nextPrayer.kind.name) \(PrayerTimeFormatter.hhmm(nextPrayer.time, city: wellnessStore.currentCity))"
-        button.toolTip = count == 0
+        let newToolTip = count == 0
             ? "Mizan — Semua tugas selesai · Sholat berikutnya: \(prayerStr)"
             : "Mizan — \(count) tugas tersisa · Sholat berikutnya: \(prayerStr)"
+        if lastButtonToolTip != newToolTip {
+            button.toolTip = newToolTip
+            lastButtonToolTip = newToolTip
+        }
 
-        if popover?.isShown == true {
+        if popover?.isShown == true && titleLengthChanged {
             realignPopoverToStatusButton()
         }
     }
