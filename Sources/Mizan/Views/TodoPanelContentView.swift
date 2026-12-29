@@ -30,6 +30,8 @@ struct TodoPanelContentView: View {
     @Binding var isPinned: Bool
     var focusQuickAddToken: Int
     var openSettingsToken: Int = 0
+    var requestedSection: PanelSection? = nil
+    var requestedSectionToken: Int = 0
     var showsNotchChrome: Bool
     var onClose: () -> Void
 
@@ -105,9 +107,19 @@ struct TodoPanelContentView: View {
                 }
             }
         }
+        .onChange(of: requestedSectionToken) { _, _ in
+            if let section = requestedSection {
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                    showingSettings = false
+                    activeSection = section
+                }
+            }
+        }
         .onAppear {
             if openSettingsToken > 0 {
                 showingSettings = true
+            } else if let section = requestedSection {
+                activeSection = section
             }
         }
     }

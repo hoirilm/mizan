@@ -21,6 +21,8 @@ final class NotchController {
     var isHovering: Bool = false
     var focusQuickAddToken: Int = 0
     var openSettingsToken: Int = 0
+    var requestedSection: PanelSection? = nil
+    var requestedSectionToken: Int = 0
 
     private var hasUserClickedInside: Bool = false
     private var panel: NotchPanel?
@@ -76,13 +78,23 @@ final class NotchController {
 
     // MARK: - Open / Close
 
-    func expand(interactive: Bool, focusQuickAdd: Bool = false, openSettings: Bool = false) {
+    func expand(
+        interactive: Bool,
+        focusQuickAdd: Bool = false,
+        openSettings: Bool = false,
+        section: PanelSection? = nil
+    ) {
         hoverOpenTask?.cancel()
         hoverCloseTask?.cancel()
         shrinkFrameTask?.cancel()
 
         if interactive {
             hasUserClickedInside = true
+        }
+
+        if let section {
+            requestedSection = section
+            requestedSectionToken += 1
         }
 
         metrics = NotchMetrics.detect()

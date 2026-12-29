@@ -55,10 +55,10 @@ struct NotchMetrics: Equatable {
             physicalWidth = 0
         }
 
-        let collapsedW: CGFloat = hasNotch ? (physicalWidth + 88) : 204
-        let collapsedH: CGFloat = hasNotch ? max(32, safeTop) : 32
-        let expandedW: CGFloat = min(432, max(380, frame.width * 0.30))
-        let expandedH: CGFloat = min(520, max(440, frame.height * 0.56))
+        let collapsedW: CGFloat = hasNotch ? (physicalWidth + 104) : 276
+        let collapsedH: CGFloat = hasNotch ? max(32, safeTop) : 34
+        let expandedW: CGFloat = min(432, max(388, frame.width * 0.30))
+        let expandedH: CGFloat = min(530, max(460, frame.height * 0.58))
 
         return NotchMetrics(
             screenFrame: frame,
