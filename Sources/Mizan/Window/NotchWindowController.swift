@@ -24,6 +24,9 @@ final class NotchController {
     var openSettingsToken: Int = 0
     var requestedSection: PanelSection? = nil
     var requestedSectionToken: Int = 0
+    /// Closure wired by MenuBarController so clicks on the Menu Bar status icon are handled
+    /// exclusively as a clean 1-click open / 1-click close toggle without resignActive/globalClick interference.
+    var isPointInStatusItem: ((NSPoint) -> Bool)?
 
     private var hasUserClickedInside: Bool = false
     private var suppressHoverUntil: Date = .distantPast
@@ -309,6 +312,9 @@ final class NotchController {
             Task { @MainActor [weak self] in
                 guard let self, self.isExpanded, !self.isPinned, NSApp.modalWindow == nil else { return }
                 let mouseLoc = NSEvent.mouseLocation
+                if self.isPointInStatusItem?(mouseLoc) == true {
+                    return
+                }
                 let clickedOwnWindow = NSApp.windows.contains { window in
                     guard window.isVisible else { return false }
                     return window.frame.contains(mouseLoc)
@@ -326,6 +332,9 @@ final class NotchController {
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, self.isExpanded, !self.isPinned, NSApp.modalWindow == nil else { return }
+                if self.isPointInStatusItem?(NSEvent.mouseLocation) == true {
+                    return
+                }
                 self.collapse()
             }
         }

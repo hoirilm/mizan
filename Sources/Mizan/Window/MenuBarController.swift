@@ -28,6 +28,9 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         super.init()
         setupPopover()
         setupStatusItem()
+        notchController.isPointInStatusItem = { [weak self] point in
+            self?.isPointInStatusButton(point) ?? false
+        }
         applyDockPolicy()
         applyPopoverAppearance()
         observeBadgeUpdates()
@@ -42,15 +45,22 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
 
         button.target = self
         button.action = #selector(handleStatusBarClick(_:))
-        button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        button.sendAction(on: [.leftMouseDown, .rightMouseDown])
         updateButtonAppearance()
+    }
+
+    private func isPointInStatusButton(_ screenPoint: NSPoint) -> Bool {
+        guard let button = statusItem?.button, let buttonWindow = button.window else { return false }
+        let rectInWindow = button.convert(button.bounds, to: nil)
+        let rectOnScreen = buttonWindow.convertToScreen(rectInWindow).insetBy(dx: -2, dy: -2)
+        return rectOnScreen.contains(screenPoint)
     }
 
     private func setupPopover() {
         let pop = NSPopover()
         pop.delegate = self
         pop.contentSize = NSSize(width: 392, height: 510)
-        pop.behavior = .transient
+        pop.behavior = .applicationDefined
         pop.animates = true
         popover = pop
         refreshPopoverContent(openSettings: false)
@@ -135,6 +145,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, self.popover?.isShown == true, NSApp.modalWindow == nil else { return }
+                if self.isPointInStatusButton(NSEvent.mouseLocation) { return }
                 self.closePopover()
             }
         }
@@ -160,6 +171,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             Task { @MainActor [weak self] in
                 guard let self, self.popover?.isShown == true, NSApp.modalWindow == nil else { return }
                 let mouseLoc = NSEvent.mouseLocation
+                if self.isPointInStatusButton(mouseLoc) { return }
                 // Do not dismiss if clicking inside any of our own visible child popovers/menus
                 let clickedOwnWindow = NSApp.windows.contains { window in
                     window.isVisible && window.frame.contains(mouseLoc)
@@ -373,7 +385,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             return
         }
 
-        if event.type == .rightMouseUp || event.modifierFlags.contains(.control) {
+        if event.type == .rightMouseDown || event.type == .rightMouseUp || event.modifierFlags.contains(.control) {
             closePopover()
             showContextMenu()
         } else {
