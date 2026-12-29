@@ -30,16 +30,16 @@ struct NotchContainerView: View {
 
     private var morphAnimation: Animation {
         controller.isExpanded
-            ? .spring(response: 0.44, dampingFraction: 0.78)
-            : .spring(response: 0.34, dampingFraction: 0.86)
+            ? .spring(duration: 0.46, bounce: 0.16)
+            : .spring(duration: 0.34, bounce: 0.05)
     }
 
     private var earRadius: CGFloat {
-        controller.isExpanded ? 14 : 10
+        controller.isExpanded ? 16 : 10
     }
 
     private var bottomRadius: CGFloat {
-        controller.isExpanded ? 24 : 14
+        controller.isExpanded ? 26 : 14
     }
 
     private var currentWidth: CGFloat {
@@ -106,6 +106,7 @@ struct NotchContainerView: View {
                     )
 
                 ZStack(alignment: .top) {
+                    // Expanded content unfolds symmetrically from top-center with smooth opacity + soft scale
                     if controller.isExpanded {
                         TodoPanelContentView(
                             store: store,
@@ -126,23 +127,33 @@ struct NotchContainerView: View {
                         )
                         .transition(
                             .asymmetric(
-                                insertion: .opacity.combined(with: .scale(scale: 0.94, anchor: .top)),
-                                removal: .opacity.combined(with: .scale(scale: 0.96, anchor: .top))
+                                insertion: .opacity
+                                    .combined(with: .scale(scale: 0.90, anchor: .top))
+                                    .combined(with: .offset(y: -10)),
+                                removal: .opacity
+                                    .combined(with: .scale(scale: 0.92, anchor: .top))
                             )
                         )
-                    } else {
+                    }
+
+                    // Collapsed live ticker glides out/in smoothly from top-center
+                    if !controller.isExpanded {
                         collapsedPillContent
                             .padding(.horizontal, earRadius)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .transition(.opacity)
+                            .frame(
+                                width: controller.metrics.collapsedWidth + earRadius * 2,
+                                height: controller.metrics.collapsedHeight,
+                                alignment: .center
+                            )
+                            .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: .top)))
                     }
                 }
+                .frame(width: currentWidth, height: currentHeight, alignment: .top)
                 .clipShape(shape)
             }
             .frame(width: currentWidth, height: currentHeight, alignment: .top)
             .contentShape(shape)
             .animation(morphAnimation, value: controller.isExpanded)
-            .animation(.spring(response: 0.30, dampingFraction: 0.75), value: controller.isHovering)
             .animation(.easeInOut(duration: 0.22), value: store.preferences.theme)
             .onHover { hovering in
                 controller.handleHoverChanged(hovering)

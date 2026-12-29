@@ -1,11 +1,33 @@
 import AppKit
 import SwiftUI
 
-/// Custom NSHostingView that accepts first mouse click even when the panel is non-key,
-/// ensuring checkboxes and buttons respond immediately on the very first click after hover.
+/// Custom NSHostingView that:
+/// 1. Accepts first mouse click even when the panel is non-key (instant checkbox/button response after hover).
+/// 2. Restricts hit-testing strictly to the visible notch rect so the panel can stay at a constant
+///    centered frame (eliminating all top-left AppKit frame-resize glitches) while passing clicks
+///    in transparent areas straight through to apps underneath.
 final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+    var activeHitSizeProvider: (() -> CGSize)?
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         true
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        if let sizeProvider = activeHitSizeProvider {
+            let localPoint = convert(point, from: superview)
+            let activeSize = sizeProvider()
+            let activeRect = CGRect(
+                x: (bounds.width - activeSize.width) / 2.0,
+                y: bounds.height - activeSize.height,
+                width: activeSize.width,
+                height: activeSize.height
+            )
+            guard activeRect.contains(localPoint) else {
+                return nil
+            }
+        }
+        return super.hitTest(point)
     }
 }
 
@@ -28,7 +50,7 @@ final class NotchController {
     private var panel: NotchPanel?
     private var hoverOpenTask: Task<Void, Never>?
     private var hoverCloseTask: Task<Void, Never>?
-    private var shrinkFrameTask: Task<Void, Never>?
+    private var hideAfterCollapseTask: Task<Void, Never>?
     private var globalClickMonitor: Any?
     private var localKeyMonitor: Any?
     private var localMouseMonitor: Any?
@@ -41,12 +63,34 @@ final class NotchController {
         self.metrics = NotchMetrics.detect()
     }
 
+    /// Current visible notch silhouette bounds used for transparent click pass-through.
+    var activeVisibleSize: CGSize {
+        if isExpanded {
+            return CGSize(
+                width: metrics.expandedWidth + 32,
+                height: metrics.expandedHeight + 4
+            )
+        } else {
+            return CGSize(
+                width: metrics.collapsedWidth + 24,
+                height: metrics.collapsedHeight + 4
+            )
+        }
+    }
+
     func setupPanel() {
-        let initialFrame = metrics.panelFrame(expanded: false)
-        let panel = NotchPanel(contentRect: initialFrame)
+        // Always keep the panel at the constant centered expanded frame so expand/collapse
+        // animations morph 100% symmetrically from top-center with zero AppKit resize jitter.
+        let fixedFrame = metrics.panelFrame(expanded: true)
+        let panel = NotchPanel(contentRect: fixedFrame)
 
         let rootView = NotchContainerView(store: store, wellnessStore: wellnessStore, controller: self)
         let hostingView = FirstMouseHostingView(rootView: rootView)
+        hostingView.activeHitSizeProvider = { [weak self] in
+            MainActor.assumeIsolated {
+                self?.activeVisibleSize ?? .zero
+            }
+        }
         hostingView.wantsLayer = true
         hostingView.layer?.backgroundColor = NSColor.clear.cgColor
         panel.contentView = hostingView
@@ -73,10 +117,10 @@ final class NotchController {
     func refreshScreenMetrics() {
         let updated = NotchMetrics.detect()
         self.metrics = updated
-        panel?.setFrame(updated.panelFrame(expanded: isExpanded), display: true)
+        panel?.setFrame(updated.panelFrame(expanded: true), display: true)
     }
 
-    // MARK: - Open / Close
+    // MARK: - Open / Close (Symmetrical Fluid Springs)
 
     func expand(
         interactive: Bool,
@@ -86,7 +130,7 @@ final class NotchController {
     ) {
         hoverOpenTask?.cancel()
         hoverCloseTask?.cancel()
-        shrinkFrameTask?.cancel()
+        hideAfterCollapseTask?.cancel()
 
         if interactive {
             hasUserClickedInside = true
@@ -97,9 +141,14 @@ final class NotchController {
             requestedSectionToken += 1
         }
 
-        metrics = NotchMetrics.detect()
+        // Only update screen frame if screen actually changed (never shifts mid-animation)
+        let detected = NotchMetrics.detect()
+        if detected != metrics {
+            metrics = detected
+            panel?.setFrame(detected.panelFrame(expanded: true), display: false)
+        }
+
         if let panel {
-            panel.setFrame(metrics.panelFrame(expanded: true), display: false)
             panel.orderFrontRegardless()
             if interactive {
                 NSApp.activate(ignoringOtherApps: true)
@@ -107,7 +156,7 @@ final class NotchController {
             }
         }
 
-        withAnimation(.spring(response: 0.44, dampingFraction: 0.78)) {
+        withAnimation(.spring(duration: 0.46, bounce: 0.16)) {
             isExpanded = true
         }
 
@@ -131,18 +180,17 @@ final class NotchController {
 
         hoverOpenTask?.cancel()
         hoverCloseTask?.cancel()
-        shrinkFrameTask?.cancel()
+        hideAfterCollapseTask?.cancel()
         hasUserClickedInside = false
 
-        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+        withAnimation(.spring(duration: 0.34, bounce: 0.05)) {
             isExpanded = false
         }
 
-        shrinkFrameTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(400))
-            guard let self, !self.isExpanded else { return }
-            self.panel?.setFrame(self.metrics.panelFrame(expanded: false), display: false)
-            if !self.store.preferences.isNotchEnabled {
+        if !store.preferences.isNotchEnabled {
+            hideAfterCollapseTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(380))
+                guard let self, !self.isExpanded, !self.store.preferences.isNotchEnabled else { return }
                 self.panel?.orderOut(nil)
             }
         }
@@ -202,7 +250,18 @@ final class NotchController {
                 guard let self, self.isExpanded, !self.isPinned, NSApp.modalWindow == nil else { return }
                 let mouseLoc = NSEvent.mouseLocation
                 let clickedOwnWindow = NSApp.windows.contains { window in
-                    window.isVisible && window.frame.contains(mouseLoc)
+                    guard window.isVisible else { return false }
+                    if window === self.panel {
+                        let vis = self.activeVisibleSize
+                        let visibleRect = CGRect(
+                            x: window.frame.midX - vis.width / 2.0,
+                            y: window.frame.maxY - vis.height,
+                            width: vis.width,
+                            height: vis.height
+                        )
+                        return visibleRect.contains(mouseLoc)
+                    }
+                    return window.frame.contains(mouseLoc)
                 }
                 if !clickedOwnWindow {
                     self.collapse()
@@ -233,7 +292,7 @@ final class NotchController {
         }
 
         localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] event in
-            let isInPanel = MainActor.assumeIsolated { () -> Bool in
+            let _ = MainActor.assumeIsolated { () -> Bool in
                 guard let self, let panel = self.panel else { return false }
                 if event.window === panel && self.isExpanded {
                     self.markUserInteracted()
@@ -241,7 +300,6 @@ final class NotchController {
                 }
                 return false
             }
-            _ = isInPanel
             return event
         }
 
