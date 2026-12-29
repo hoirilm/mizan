@@ -33,6 +33,7 @@ struct SettingsView: View {
 
     @Namespace private var categoryNamespace
     @State private var category: SettingsCategory = .appearance
+    @State private var lastAutoBannerSeconds: Int = 12
 
     var body: some View {
         VStack(spacing: 0) {
@@ -267,6 +268,81 @@ struct SettingsView: View {
                             set: { val in wellnessStore.updatePreferences { $0.floatingBannerEnabled = val } }
                         )
                     )
+
+                    if wellnessStore.preferences.floatingBannerEnabled {
+                        Divider().overlay(palette.divider).padding(.leading, 40)
+
+                        let isPermanent = wellnessStore.preferences.floatingBannerDurationSeconds == 0
+
+                        HStack(spacing: 10) {
+                            Image(systemName: "timer")
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(palette.accent)
+                                .frame(width: 20)
+
+                            Text("Durasi Banner")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(palette.textPrimary)
+
+                            Spacer(minLength: 6)
+
+                            HStack(spacing: 3) {
+                                Button {
+                                    let restored = max(1, lastAutoBannerSeconds)
+                                    withAnimation(.easeOut(duration: 0.16)) {
+                                        wellnessStore.updatePreferences { $0.floatingBannerDurationSeconds = restored }
+                                    }
+                                } label: {
+                                    Text("Otomatis")
+                                        .font(.system(size: 10.5, weight: !isPermanent ? .semibold : .medium))
+                                        .foregroundStyle(!isPermanent ? .white : palette.textSecondary)
+                                        .padding(.horizontal, 9)
+                                        .padding(.vertical, 4)
+                                        .background(!isPermanent ? palette.accentFill : Color.clear, in: Capsule())
+                                        .contentShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+
+                                Button {
+                                    let current = wellnessStore.preferences.floatingBannerDurationSeconds
+                                    if current > 0 { lastAutoBannerSeconds = current }
+                                    withAnimation(.easeOut(duration: 0.16)) {
+                                        wellnessStore.updatePreferences { $0.floatingBannerDurationSeconds = 0 }
+                                    }
+                                } label: {
+                                    Text("Permanen")
+                                        .font(.system(size: 10.5, weight: isPermanent ? .semibold : .medium))
+                                        .foregroundStyle(isPermanent ? .white : palette.textSecondary)
+                                        .padding(.horizontal, 9)
+                                        .padding(.vertical, 4)
+                                        .background(isPermanent ? palette.accentFill : Color.clear, in: Capsule())
+                                        .contentShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(2)
+                            .background(palette.subtleFill, in: Capsule())
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8.5)
+
+                        if !isPermanent {
+                            Divider().overlay(palette.divider).padding(.leading, 40)
+
+                            FlexibleNumberSettingRow(
+                                icon: "hourglass",
+                                title: "Tutup Otomatis",
+                                unit: "dtk",
+                                value: wellnessStore.preferences.floatingBannerDurationSeconds,
+                                range: 1...300,
+                                step: 5,
+                                palette: palette
+                            ) { val in
+                                lastAutoBannerSeconds = val
+                                wellnessStore.updatePreferences { $0.floatingBannerDurationSeconds = val }
+                            }
+                        }
+                    }
                 }
             }
 

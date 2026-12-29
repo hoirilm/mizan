@@ -154,14 +154,21 @@ final class ReminderBannerController {
             toastPanel.animator().setFrame(targetFrame, display: true)
         }
 
-        let dismissTask = Task { @MainActor [weak self] in
-            do {
-                try await Task.sleep(for: .seconds(12))
-            } catch {
-                return
+        let durationSeconds = wellnessStore.preferences.floatingBannerDurationSeconds
+        let dismissTask: Task<Void, Never>?
+        if durationSeconds > 0 {
+            dismissTask = Task { @MainActor [weak self] in
+                do {
+                    try await Task.sleep(for: .seconds(durationSeconds))
+                } catch {
+                    return
+                }
+                guard !Task.isCancelled else { return }
+                self?.dismiss(id: toastID)
             }
-            guard !Task.isCancelled else { return }
-            self?.dismiss(id: toastID)
+        } else {
+            // Permanent mode: stays visible until user explicitly dismisses or clicks an action
+            dismissTask = nil
         }
 
         activeToasts.append(ActiveToast(id: toastID, panel: toastPanel, dismissTask: dismissTask))

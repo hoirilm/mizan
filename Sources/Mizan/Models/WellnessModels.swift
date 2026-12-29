@@ -124,6 +124,8 @@ struct WellnessPreferences: Codable, Equatable {
     // Notifications
     var soundEnabled: Bool = true
     var floatingBannerEnabled: Bool = true
+    /// How long floating reminder banners stay visible in seconds. `0` = permanent (manual dismiss only).
+    var floatingBannerDurationSeconds: Int = 12
 
     // Pomodoro
     var pomodoroFocusMinutes: Int = 25
@@ -146,6 +148,29 @@ struct WellnessPreferences: Codable, Equatable {
     var prayerCityId: String = "jakarta"
     var prayerLeadMinutes: Int = 5   // 0 = tepat waktu, 5/10/15 = sebelum adzan
     var prayerMinuteOffset: Int = 0  // manual adjustment -5...+5 min
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        soundEnabled = try c.decodeIfPresent(Bool.self, forKey: .soundEnabled) ?? true
+        floatingBannerEnabled = try c.decodeIfPresent(Bool.self, forKey: .floatingBannerEnabled) ?? true
+        floatingBannerDurationSeconds = try c.decodeIfPresent(Int.self, forKey: .floatingBannerDurationSeconds) ?? 12
+        pomodoroFocusMinutes = try c.decodeIfPresent(Int.self, forKey: .pomodoroFocusMinutes) ?? 25
+        pomodoroShortBreakMinutes = try c.decodeIfPresent(Int.self, forKey: .pomodoroShortBreakMinutes) ?? 5
+        pomodoroLongBreakMinutes = try c.decodeIfPresent(Int.self, forKey: .pomodoroLongBreakMinutes) ?? 15
+        pomodoroSessionsBeforeLongBreak = try c.decodeIfPresent(Int.self, forKey: .pomodoroSessionsBeforeLongBreak) ?? 4
+        showPomodoroInMenuBar = try c.decodeIfPresent(Bool.self, forKey: .showPomodoroInMenuBar) ?? true
+        waterReminderEnabled = try c.decodeIfPresent(Bool.self, forKey: .waterReminderEnabled) ?? true
+        waterIntervalMinutes = try c.decodeIfPresent(Int.self, forKey: .waterIntervalMinutes) ?? 45
+        waterDailyGoalGlasses = try c.decodeIfPresent(Int.self, forKey: .waterDailyGoalGlasses) ?? 8
+        standReminderEnabled = try c.decodeIfPresent(Bool.self, forKey: .standReminderEnabled) ?? true
+        standIntervalMinutes = try c.decodeIfPresent(Int.self, forKey: .standIntervalMinutes) ?? 60
+        prayerReminderEnabled = try c.decodeIfPresent(Bool.self, forKey: .prayerReminderEnabled) ?? true
+        prayerCityId = try c.decodeIfPresent(String.self, forKey: .prayerCityId) ?? "jakarta"
+        prayerLeadMinutes = try c.decodeIfPresent(Int.self, forKey: .prayerLeadMinutes) ?? 5
+        prayerMinuteOffset = try c.decodeIfPresent(Int.self, forKey: .prayerMinuteOffset) ?? 0
+    }
 }
 
 struct DailyWellnessLog: Codable, Equatable {
