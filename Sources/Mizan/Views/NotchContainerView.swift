@@ -39,24 +39,20 @@ struct NotchContainerView: View {
     }
 
     private var bottomRadius: CGFloat {
-        controller.isExpanded ? 24 : 15
-    }
-
-    private var hoverNudge: CGFloat {
-        (!controller.isExpanded && controller.isHovering) ? 8 : 0
+        controller.isExpanded ? 24 : 14
     }
 
     private var currentWidth: CGFloat {
         let body = controller.isExpanded
             ? controller.metrics.expandedWidth
-            : (controller.metrics.collapsedWidth + hoverNudge)
+            : controller.metrics.collapsedWidth
         return body + earRadius * 2
     }
 
     private var currentHeight: CGFloat {
         controller.isExpanded
             ? controller.metrics.expandedHeight
-            : (controller.metrics.collapsedHeight + (controller.isHovering && !controller.isExpanded ? 2 : 0))
+            : controller.metrics.collapsedHeight
     }
 
     /// Rotates every 6 seconds using WellnessStore's existing 1s heartbeat (zero extra timers!).
@@ -249,97 +245,27 @@ struct NotchContainerView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            // Dynamic Island interactive pill for non-notch displays
+            // Minimal, fixed-size Dynamic Island pill with live multi-feature ticker
             ZStack(alignment: .bottom) {
-                HStack(spacing: 8) {
-                    // Left live ticker (priority: Pomodoro > Imminent Prayer > Rotating Mizan features)
-                    Button {
-                        let target: PanelSection
-                        if wellnessStore.pomodoroIsRunning {
-                            target = .focus
-                        } else if isPrayerImminent {
-                            target = .prayer
-                        } else {
-                            target = activeTickerPage.targetSection
-                        }
-                        controller.expand(interactive: true, section: target)
-                    } label: {
-                        liveTickerContent
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .frame(maxHeight: .infinity)
-                            .contentShape(Rectangle())
+                Button {
+                    let target: PanelSection
+                    if wellnessStore.pomodoroIsRunning {
+                        target = .focus
+                    } else if isPrayerImminent {
+                        target = .prayer
+                    } else {
+                        target = activeTickerPage.targetSection
                     }
-                    .buttonStyle(.plain)
-
-                    // Right interactive quick-jump cluster for all 3 tabs
-                    HStack(spacing: 4) {
-                        // Tasks badge (jumps straight to Tugas)
-                        Button {
-                            controller.expand(interactive: true, section: .tasks)
-                        } label: {
-                            HStack(spacing: 3) {
-                                Image(systemName: "checkmark")
-                                    .font(.system(size: 8.5, weight: .bold))
-                                Text("\(remaining)")
-                                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                                    .monospacedDigit()
-                                    .contentTransition(.numericText())
-                            }
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 3)
-                            .background(
-                                (remaining == 0 ? Color.googleGreen : Color.googleBlue).opacity(0.9),
-                                in: Capsule()
-                            )
-                            .contentShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .help("Buka Tugas")
-
-                        // Quick Focus / Pomodoro icon (toggles pause if running, or opens Fokus)
-                        Button {
-                            if wellnessStore.pomodoroIsRunning {
-                                wellnessStore.pausePomodoro()
-                            } else {
-                                controller.expand(interactive: true, section: .focus)
-                            }
-                        } label: {
-                            Image(systemName: wellnessStore.pomodoroIsRunning ? "pause.fill" : "timer")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(wellnessStore.pomodoroIsRunning ? .white : .white.opacity(0.75))
-                                .frame(width: 22, height: 22)
-                                .background(
-                                    wellnessStore.pomodoroIsRunning ? pomoColor.opacity(0.9) : Color.white.opacity(0.11),
-                                    in: Circle()
-                                )
-                                .contentShape(Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .help(wellnessStore.pomodoroIsRunning ? "Jeda Pomodoro" : "Buka Fokus & Pengingat")
-
-                        // Quick Prayer icon (jumps straight to Sholat)
-                        Button {
-                            controller.expand(interactive: true, section: .prayer)
-                        } label: {
-                            Image(systemName: "moon.stars.fill")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(isPrayerImminent ? Color.googleStar : .white.opacity(0.75))
-                                .frame(width: 22, height: 22)
-                                .background(
-                                    isPrayerImminent ? Color.googleStar.opacity(0.22) : Color.white.opacity(0.11),
-                                    in: Circle()
-                                )
-                                .contentShape(Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .help("Buka Jadwal Sholat")
-                    }
+                    controller.expand(interactive: true, section: target)
+                } label: {
+                    liveTickerContent
+                        .padding(.horizontal, 14)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                        .contentShape(Rectangle())
                 }
-                .padding(.horizontal, 11)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .buttonStyle(.plain)
 
-                // Subtle bottom progress bar when Pomodoro is active
+                // Subtle bottom progress bar embedded inside the fixed 32pt height
                 if wellnessStore.isPomodoroActive {
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
@@ -350,10 +276,11 @@ struct NotchContainerView: View {
                                 .animation(.linear(duration: 0.4), value: wellnessStore.pomodoroProgress)
                         }
                     }
-                    .frame(height: 2.2)
+                    .frame(height: 2)
                     .padding(.horizontal, 18)
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
