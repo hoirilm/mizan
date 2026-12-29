@@ -35,11 +35,16 @@ final class TodoStore {
         storageURL.deletingLastPathComponent()
     }
 
-    init() {
+    init(ephemeral: Bool = false) {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
         let appDir = appSupport.appendingPathComponent("Mizan", isDirectory: true)
-        try? FileManager.default.createDirectory(at: appDir, withIntermediateDirectories: true)
         self.storageURL = appDir.appendingPathComponent("tasks.json")
+        if ephemeral {
+            self.suppressPersistence = true
+            return
+        }
+
+        try? FileManager.default.createDirectory(at: appDir, withIntermediateDirectories: true)
 
         // Automatically migrate existing tasks from previous app names (Todo / TodoNotch)
         if !FileManager.default.fileExists(atPath: storageURL.path) {

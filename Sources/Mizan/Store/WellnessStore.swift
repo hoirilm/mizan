@@ -31,11 +31,23 @@ final class WellnessStore {
     private let storageURL: URL
     private var tickTimer: Timer?
 
-    init() {
+    init(ephemeral: Bool = false) {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
         let appDir = appSupport.appendingPathComponent("Mizan", isDirectory: true)
-        try? FileManager.default.createDirectory(at: appDir, withIntermediateDirectories: true)
         self.storageURL = appDir.appendingPathComponent("wellness.json")
+
+        let defaultCity = PrayerCity.presets[0]
+        let today = Date()
+        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: today) ?? today
+        self.todaySchedule = PrayerTimeCalculator.schedule(for: today, city: defaultCity)
+        self.tomorrowSchedule = PrayerTimeCalculator.schedule(for: tomorrow, city: defaultCity)
+
+        if ephemeral {
+            self.suppressPersistence = true
+            return
+        }
+
+        try? FileManager.default.createDirectory(at: appDir, withIntermediateDirectories: true)
 
         // Automatically migrate existing wellness preferences/log from legacy Todo folder
         let legacyFile = appSupport
@@ -45,12 +57,6 @@ final class WellnessStore {
            FileManager.default.fileExists(atPath: legacyFile.path) {
             try? FileManager.default.copyItem(at: legacyFile, to: storageURL)
         }
-
-        let defaultCity = PrayerCity.presets[0]
-        let today = Date()
-        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: today) ?? today
-        self.todaySchedule = PrayerTimeCalculator.schedule(for: today, city: defaultCity)
-        self.tomorrowSchedule = PrayerTimeCalculator.schedule(for: tomorrow, city: defaultCity)
 
         load()
         pomodoroRemainingSeconds = durationSeconds(for: .focus)
