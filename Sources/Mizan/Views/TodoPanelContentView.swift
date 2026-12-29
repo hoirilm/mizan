@@ -9,7 +9,7 @@ enum PanelSection: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .tasks: return "Tasks"
+        case .tasks: return "Tugas"
         case .focus: return "Fokus"
         case .prayer: return "Sholat"
         }
@@ -49,11 +49,12 @@ struct TodoPanelContentView: View {
     @State private var newListName = ""
     @State private var newListColorHex = "#4285F4"
 
-    @State private var isRenamingList = false
+    @State private var renamingListId: UUID? = nil
     @State private var renameListText = ""
 
     @FocusState private var quickAddFocused: Bool
     @FocusState private var newListFocused: Bool
+    @FocusState private var renameListFocused: Bool
 
     private let paletteHexes = ["#4285F4", "#34A853", "#FBBC04", "#EA4335", "#A142F4", "#24C1E0"]
 
@@ -185,7 +186,7 @@ struct TodoPanelContentView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
 
-            if isRenamingList {
+            if renamingListId != nil {
                 renameListInlineBar
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
@@ -244,67 +245,46 @@ struct TodoPanelContentView: View {
             .buttonStyle(.plain)
             .help(effectiveColorScheme == .dark ? "Beralih ke Tema Terang" : "Beralih ke Tema Gelap")
 
-            // Sort & list options menu
-            Menu {
-                Section("Urutkan") {
-                    ForEach(TaskSortOption.allCases) { option in
-                        Button {
-                            withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
-                                store.setSortOption(option)
-                            }
-                        } label: {
-                            HStack {
-                                Text(option.rawValue)
-                                if store.preferences.sortOption == option {
-                                    Image(systemName: "checkmark")
+            // Sort & completed options menu (list rename/delete moved to right-click on each list tab)
+            if activeSection == .tasks {
+                Menu {
+                    Section("Urutkan") {
+                        ForEach(TaskSortOption.allCases) { option in
+                            Button {
+                                withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                                    store.setSortOption(option)
+                                }
+                            } label: {
+                                HStack {
+                                    Text(option.rawValue)
+                                    if store.preferences.sortOption == option {
+                                        Image(systemName: "checkmark")
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                if case .list(let listId) = store.selectedTab {
-                    Divider()
-                    Button("Ubah nama list") {
-                        renameListText = store.listName(for: listId)
-                        withAnimation(.spring(response: 0.30, dampingFraction: 0.84)) {
-                            isCreatingList = false
-                            isRenamingList = true
-                        }
-                    }
                     if !store.completedTasks.isEmpty {
+                        Divider()
                         Button("Hapus semua yang selesai") {
                             withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
                                 store.clearCompletedInCurrentView()
                             }
                         }
                     }
-                    if store.lists.count > 1 {
-                        Button("Hapus list", role: .destructive) {
-                            withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
-                                store.deleteList(id: listId)
-                            }
-                        }
-                    }
-                } else if !store.completedTasks.isEmpty {
-                    Divider()
-                    Button("Hapus semua yang selesai") {
-                        withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
-                            store.clearCompletedInCurrentView()
-                        }
-                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.system(size: 13.5))
+                        .foregroundStyle(palette.textSecondary)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
                 }
-            } label: {
-                Image(systemName: "ellipsis.circle")
-                    .font(.system(size: 13.5))
-                    .foregroundStyle(palette.textSecondary)
-                    .frame(width: 24, height: 24)
-                    .contentShape(Rectangle())
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Urutkan tugas")
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("Opsi list & urutan")
 
             // Settings button
             Button {
@@ -378,7 +358,7 @@ struct TodoPanelContentView: View {
                     withAnimation(.spring(response: 0.32, dampingFraction: 0.80)) {
                         store.selectedTab = .starred
                         store.expandedTaskId = nil
-                        isRenamingList = false
+                        renamingListId = nil
                     }
                 }
 
@@ -407,14 +387,40 @@ struct TodoPanelContentView: View {
                         withAnimation(.spring(response: 0.32, dampingFraction: 0.80)) {
                             store.selectedTab = .list(list.id)
                             store.expandedTaskId = nil
-                            isRenamingList = false
+                            renamingListId = nil
                         }
                     }
+                    .contextMenu {
+                        Button {
+                            renameListText = list.name
+                            withAnimation(.spring(response: 0.30, dampingFraction: 0.84)) {
+                                store.selectedTab = .list(list.id)
+                                isCreatingList = false
+                                renamingListId = list.id
+                            }
+                            renameListFocused = true
+                        } label: {
+                            Label("Ubah nama list", systemImage: "pencil")
+                        }
+
+                        if store.lists.count > 1 {
+                            Divider()
+                            Button(role: .destructive) {
+                                withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                                    if renamingListId == list.id { renamingListId = nil }
+                                    store.deleteList(id: list.id)
+                                }
+                            } label: {
+                                Label("Hapus list", systemImage: "trash")
+                            }
+                        }
+                    }
+                    .help("Klik kanan untuk ubah nama atau hapus list")
                 }
 
                 Button {
                     withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-                        isRenamingList = false
+                        renamingListId = nil
                         isCreatingList.toggle()
                     }
                     if isCreatingList {
@@ -533,11 +539,12 @@ struct TodoPanelContentView: View {
                 .textFieldStyle(.plain)
                 .font(.system(size: 12.5))
                 .foregroundStyle(palette.textPrimary)
+                .focused($renameListFocused)
                 .onSubmit { submitRenameList() }
 
             Button("Batal") {
                 withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
-                    isRenamingList = false
+                    renamingListId = nil
                 }
             }
             .buttonStyle(.plain)
@@ -564,11 +571,11 @@ struct TodoPanelContentView: View {
     }
 
     private func submitRenameList() {
-        if case .list(let id) = store.selectedTab {
+        if let id = renamingListId {
             store.renameList(id: id, newName: renameListText)
         }
         withAnimation(.spring(response: 0.30, dampingFraction: 0.84)) {
-            isRenamingList = false
+            renamingListId = nil
         }
     }
 

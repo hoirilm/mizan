@@ -155,21 +155,6 @@ struct FocusWellnessView: View {
                         }
                         .buttonStyle(.plain)
                         .help("Reset timer")
-
-                        Button {
-                            withAnimation(.spring(response: 0.30, dampingFraction: 0.84)) {
-                                wellnessStore.skipPomodoroPhase()
-                            }
-                        } label: {
-                            Image(systemName: "forward.end.fill")
-                                .font(.system(size: 10.5))
-                                .foregroundStyle(palette.textSecondary)
-                                .frame(width: 30, height: 30)
-                                .background(palette.subtleFill, in: Circle())
-                                .contentShape(Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .help("Lewati sesi")
                     }
 
                     // Quick duration presets (only shown when idle so running session isn't disturbed)
