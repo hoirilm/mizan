@@ -279,10 +279,11 @@ final class WellnessStore {
         tomorrowSchedule = PrayerTimeCalculator.schedule(for: tomorrow, city: city, minuteOffset: preferences.prayerMinuteOffset)
     }
 
-    // MARK: - Reminder Banner Action Handler
+    // MARK: - Reminder Banner Action Handler & Preview Tests
 
-    func handleReminderPrimaryAction(_ kind: ReminderKind) {
-        switch kind {
+    func handleReminderPrimaryAction(_ banner: ActiveReminderBanner) {
+        guard !banner.isPreview else { return }
+        switch banner.kind {
         case .pomodoroFinished:
             startPomodoro()
         case .drinkWater:
@@ -292,6 +293,65 @@ final class WellnessStore {
         case .prayerTime:
             break
         }
+    }
+
+    enum TestReminderType {
+        case pomodoro
+        case water
+        case standUp
+        case prayer
+    }
+
+    func triggerTestReminder(_ type: TestReminderType) {
+        let banner: ActiveReminderBanner
+        switch type {
+        case .pomodoro:
+            banner = ActiveReminderBanner(
+                kind: .pomodoroFinished(completedPhase: .focus, nextPhase: .shortBreak),
+                title: "Sesi Fokus Selesai!",
+                message: "Waktunya istirahat selama \(preferences.pomodoroShortBreakMinutes) menit. (Tes)",
+                iconName: PomodoroPhase.shortBreak.iconName,
+                primaryActionTitle: "Mulai Istirahat",
+                isPreview: true
+            )
+        case .water:
+            banner = ActiveReminderBanner(
+                kind: .drinkWater,
+                title: "Waktunya Minum Air",
+                message: "Jaga hidrasi! Hari ini \(dailyLog.waterGlassesDrunk) dari \(preferences.waterDailyGoalGlasses) gelas. (Tes)",
+                iconName: "drop.fill",
+                primaryActionTitle: "Sudah Minum (+1)",
+                isPreview: true
+            )
+        case .standUp:
+            banner = ActiveReminderBanner(
+                kind: .standUp,
+                title: "Waktunya Berdiri & Peregangan",
+                message: "Sudah duduk \(preferences.standIntervalMinutes) menit. Berdiri sejenak dan regangkan bahu & punggung. (Tes)",
+                iconName: "figure.stand",
+                primaryActionTitle: "Sudah Berdiri",
+                isPreview: true
+            )
+        case .prayer:
+            let next = nextPrayerInfo.entry
+            let timeText = PrayerTimeFormatter.hhmm(next.time, city: currentCity)
+            let lead = preferences.prayerLeadMinutes
+            let title = lead > 0
+                ? "\(lead) Menit Menuju \(next.kind.name)"
+                : "Waktu Sholat \(next.kind.name)"
+            let message = lead > 0
+                ? "Jadwal \(next.kind.name) untuk \(currentCity.name) pukul \(timeText) \(currentCity.zoneLabel). (Tes)"
+                : "Telah masuk waktu \(next.kind.name) untuk wilayah \(currentCity.name) (\(timeText) \(currentCity.zoneLabel)). (Tes)"
+            banner = ActiveReminderBanner(
+                kind: .prayerTime(kind: next.kind, minutesBefore: lead),
+                title: title,
+                message: message,
+                iconName: next.kind.iconName,
+                primaryActionTitle: nil,
+                isPreview: true
+            )
+        }
+        onTriggerReminder?(banner)
     }
 
     // MARK: - 1-Second Heartbeat

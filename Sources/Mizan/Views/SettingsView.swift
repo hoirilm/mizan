@@ -357,6 +357,40 @@ struct SettingsView: View {
                     .padding(.vertical, 9)
                 }
             }
+
+            settingsSection(title: "Tes Notifikasi & Pratinjau") {
+                let cols = [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)]
+                LazyVGrid(columns: cols, spacing: 6) {
+                    testReminderButton(
+                        icon: "flame.fill",
+                        title: "Pomodoro",
+                        tint: palette.accentFill
+                    ) {
+                        wellnessStore.triggerTestReminder(.pomodoro)
+                    }
+                    testReminderButton(
+                        icon: "drop.fill",
+                        title: "Minum Air",
+                        tint: Color(red: 0.14, green: 0.68, blue: 0.94)
+                    ) {
+                        wellnessStore.triggerTestReminder(.water)
+                    }
+                    testReminderButton(
+                        icon: "figure.stand",
+                        title: "Berdiri",
+                        tint: palette.success
+                    ) {
+                        wellnessStore.triggerTestReminder(.standUp)
+                    }
+                    testReminderButton(
+                        icon: "moon.stars.fill",
+                        title: "Sholat",
+                        tint: palette.star
+                    ) {
+                        wellnessStore.triggerTestReminder(.prayer)
+                    }
+                }
+            }
         }
     }
 
@@ -452,6 +486,37 @@ struct SettingsView: View {
     }
 
     // MARK: - Reusable Compact Components
+
+    private func testReminderButton(
+        icon: String,
+        title: String,
+        tint: Color,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(tint)
+                Text(title)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(palette.textPrimary)
+                Spacer(minLength: 2)
+                Image(systemName: "play.fill")
+                    .font(.system(size: 8.5))
+                    .foregroundStyle(palette.textMuted)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(palette.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .stroke(palette.border, lineWidth: 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
 
     private func settingsSection<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 6) {

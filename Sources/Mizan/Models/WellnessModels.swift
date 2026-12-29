@@ -183,4 +183,5 @@ struct ActiveReminderBanner: Identifiable, Equatable {
     let message: String
     let iconName: String
     let primaryActionTitle: String?
+    var isPreview: Bool = false
 }

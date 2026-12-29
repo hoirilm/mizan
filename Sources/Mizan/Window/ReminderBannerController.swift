@@ -93,7 +93,7 @@ final class ReminderBannerController {
             banner: banner,
             colorScheme: todoStore.resolvedColorScheme,
             onPrimaryAction: { [weak self] in
-                self?.wellnessStore.handleReminderPrimaryAction(banner.kind)
+                self?.wellnessStore.handleReminderPrimaryAction(banner)
                 self?.dismiss()
             },
             onDismiss: { [weak self] in
