@@ -20,6 +20,19 @@ struct FocusWellnessView: View {
         ScrollView {
             VStack(spacing: 10) {
                 pomodoroCard
+
+                HStack(spacing: 8) {
+                    Text("PENGINGAT OTOMATIS")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .tracking(0.6)
+                        .foregroundStyle(palette.textMuted)
+                    Rectangle()
+                        .fill(palette.divider)
+                        .frame(height: 1)
+                }
+                .padding(.top, 2)
+                .padding(.horizontal, 4)
+
                 waterReminderCard
                 standUpReminderCard
             }

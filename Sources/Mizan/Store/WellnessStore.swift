@@ -229,7 +229,7 @@ final class WellnessStore {
     }
 
     func resetWaterTimer() {
-        nextWaterDate = Date().addingTimeInterval(Double(max(5, preferences.waterIntervalMinutes)) * 60)
+        nextWaterDate = Date().addingTimeInterval(Double(max(1, preferences.waterIntervalMinutes)) * 60)
     }
 
     // MARK: - Stand-up Controls
@@ -242,7 +242,7 @@ final class WellnessStore {
     }
 
     func resetStandTimer() {
-        nextStandDate = Date().addingTimeInterval(Double(max(5, preferences.standIntervalMinutes)) * 60)
+        nextStandDate = Date().addingTimeInterval(Double(max(1, preferences.standIntervalMinutes)) * 60)
     }
 
     // MARK: - Settings Updates

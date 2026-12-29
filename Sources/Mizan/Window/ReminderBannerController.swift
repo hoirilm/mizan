@@ -1,15 +1,27 @@
 import AppKit
+import QuartzCore
 import SwiftUI
 import UserNotifications
 
 @MainActor
 final class ReminderBannerController {
+    private struct ActiveToast {
+        let id: UUID
+        let panel: NSPanel
+        var dismissTask: Task<Void, Never>?
+    }
+
     private let todoStore: TodoStore
     private let wellnessStore: WellnessStore
 
-    private var panel: NSPanel?
-    private var autoDismissTask: Task<Void, Never>?
+    private var activeToasts: [ActiveToast] = []
+    private var lastSoundScheduledAt: Date = .distantPast
     private var notificationPermissionRequested = false
+
+    private let maxVisibleToasts = 4
+    private let toastWidth: CGFloat = 344
+    private let toastHeight: CGFloat = 104
+    private let toastSpacing: CGFloat = 8
 
     init(todoStore: TodoStore, wellnessStore: WellnessStore) {
         self.todoStore = todoStore
@@ -37,7 +49,21 @@ final class ReminderBannerController {
         case .standUp: soundName = NSSound.Name("Purr")
         case .prayerTime: soundName = NSSound.Name("Hero")
         }
-        NSSound(named: soundName)?.play()
+
+        // Stagger simultaneous chimes slightly so stacked reminders remain pleasant and distinct
+        let now = Date()
+        let minGap: TimeInterval = 0.42
+        let scheduledDate = max(now, lastSoundScheduledAt.addingTimeInterval(minGap))
+        lastSoundScheduledAt = scheduledDate
+        let delay = scheduledDate.timeIntervalSince(now)
+
+        if delay <= 0.01 {
+            NSSound(named: soundName)?.play()
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                NSSound(named: soundName)?.play()
+            }
+        }
     }
 
     private var isBundledApp: Bool {
@@ -64,18 +90,30 @@ final class ReminderBannerController {
         UNUserNotificationCenter.current().add(request)
     }
 
-    private func showFloatingToast(_ banner: ActiveReminderBanner) {
-        dismiss()
-
+    private func toastFrame(forStackIndex index: Int) -> CGRect {
         let screen = NSScreen.main ?? NSScreen.screens.first
         let screenFrame = screen?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
-        let width: CGFloat = 344
-        let height: CGFloat = 104
-        let originX = round(screenFrame.maxX - width - 16)
-        let originY = round(screenFrame.maxY - height - 14)
+        let originX = round(screenFrame.maxX - toastWidth - 16)
+        let originY = round(screenFrame.maxY - toastHeight - 14 - CGFloat(index) * (toastHeight + toastSpacing))
+        return CGRect(x: originX, y: originY, width: toastWidth, height: toastHeight)
+    }
+
+    private func showFloatingToast(_ banner: ActiveReminderBanner) {
+        // Keep stack bounded so it never overflows the screen
+        if activeToasts.count >= maxVisibleToasts, let oldest = activeToasts.first {
+            dismiss(id: oldest.id)
+        }
+
+        let targetFrame = toastFrame(forStackIndex: activeToasts.count)
+        let initialFrame = CGRect(
+            x: targetFrame.origin.x + 18,
+            y: targetFrame.origin.y,
+            width: targetFrame.width,
+            height: targetFrame.height
+        )
 
         let toastPanel = NSPanel(
-            contentRect: CGRect(x: originX, y: originY, width: width, height: height),
+            contentRect: initialFrame,
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -89,15 +127,16 @@ final class ReminderBannerController {
         toastPanel.hidesOnDeactivate = false
         toastPanel.appearance = NSAppearance(named: todoStore.resolvedColorScheme == .dark ? .darkAqua : .aqua)
 
+        let toastID = banner.id
         let view = ReminderToastView(
             banner: banner,
             colorScheme: todoStore.resolvedColorScheme,
             onPrimaryAction: { [weak self] in
                 self?.wellnessStore.handleReminderPrimaryAction(banner)
-                self?.dismiss()
+                self?.dismiss(id: toastID)
             },
             onDismiss: { [weak self] in
-                self?.dismiss()
+                self?.dismiss(id: toastID)
             }
         )
 
@@ -109,31 +148,71 @@ final class ReminderBannerController {
         toastPanel.orderFrontRegardless()
 
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.25
+            ctx.duration = 0.28
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
             toastPanel.animator().alphaValue = 1
+            toastPanel.animator().setFrame(targetFrame, display: true)
         }
 
-        self.panel = toastPanel
-
-        autoDismissTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(12))
-            self?.dismiss()
+        let dismissTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(12))
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
+            self?.dismiss(id: toastID)
         }
+
+        activeToasts.append(ActiveToast(id: toastID, panel: toastPanel, dismissTask: dismissTask))
     }
 
-    func dismiss() {
-        autoDismissTask?.cancel()
-        autoDismissTask = nil
-        guard let existing = panel else { return }
-        panel = nil
+    func dismiss(id: UUID) {
+        guard let idx = activeToasts.firstIndex(where: { $0.id == id }) else { return }
+        let removed = activeToasts.remove(at: idx)
+        removed.dismissTask?.cancel()
+
+        let existing = removed.panel
+        let exitFrame = CGRect(
+            x: existing.frame.origin.x + 14,
+            y: existing.frame.origin.y,
+            width: existing.frame.width,
+            height: existing.frame.height
+        )
         NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.18
+            ctx.duration = 0.20
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
             existing.animator().alphaValue = 0
+            existing.animator().setFrame(exitFrame, display: true)
         }, completionHandler: {
             Task { @MainActor in
                 existing.orderOut(nil)
             }
         })
+
+        relayoutToasts(animated: true)
+    }
+
+    func dismiss() {
+        let allIDs = activeToasts.map(\.id)
+        for id in allIDs {
+            dismiss(id: id)
+        }
+    }
+
+    private func relayoutToasts(animated: Bool) {
+        for (index, toast) in activeToasts.enumerated() {
+            let target = toastFrame(forStackIndex: index)
+            if animated {
+                NSAnimationContext.runAnimationGroup { ctx in
+                    ctx.duration = 0.24
+                    ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                    toast.panel.animator().setFrame(target, display: true)
+                }
+            } else {
+                toast.panel.setFrame(target, display: true)
+            }
+        }
     }
 }
 

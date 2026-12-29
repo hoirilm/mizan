@@ -272,39 +272,45 @@ struct SettingsView: View {
 
             settingsSection(title: "Interval & Jadwal") {
                 settingsCard {
-                    compactMenuRow(
+                    FlexibleNumberSettingRow(
                         icon: "drop.fill",
                         title: "Minum Air",
-                        currentLabel: "\(wellnessStore.preferences.waterIntervalMinutes) menit",
-                        options: [30, 45, 60, 90],
-                        labelFor: { "\($0) menit" },
-                        selected: wellnessStore.preferences.waterIntervalMinutes,
-                        onSelect: { val in wellnessStore.updatePreferences { $0.waterIntervalMinutes = val } }
-                    )
+                        unit: "mnt",
+                        value: wellnessStore.preferences.waterIntervalMinutes,
+                        range: 1...240,
+                        step: 5,
+                        palette: palette
+                    ) { val in
+                        wellnessStore.updatePreferences { $0.waterIntervalMinutes = val }
+                    }
 
                     Divider().overlay(palette.divider).padding(.leading, 40)
 
-                    compactMenuRow(
+                    FlexibleNumberSettingRow(
                         icon: "cup.and.saucer.fill",
                         title: "Target Gelas Harian",
-                        currentLabel: "\(wellnessStore.preferences.waterDailyGoalGlasses) gelas",
-                        options: [6, 8, 10, 12],
-                        labelFor: { "\($0) gelas" },
-                        selected: wellnessStore.preferences.waterDailyGoalGlasses,
-                        onSelect: { val in wellnessStore.updatePreferences { $0.waterDailyGoalGlasses = val } }
-                    )
+                        unit: "gls",
+                        value: wellnessStore.preferences.waterDailyGoalGlasses,
+                        range: 1...24,
+                        step: 1,
+                        palette: palette
+                    ) { val in
+                        wellnessStore.updatePreferences { $0.waterDailyGoalGlasses = val }
+                    }
 
                     Divider().overlay(palette.divider).padding(.leading, 40)
 
-                    compactMenuRow(
+                    FlexibleNumberSettingRow(
                         icon: "figure.stand",
                         title: "Pengingat Berdiri",
-                        currentLabel: "\(wellnessStore.preferences.standIntervalMinutes) menit",
-                        options: [30, 45, 60, 90],
-                        labelFor: { "\($0) menit" },
-                        selected: wellnessStore.preferences.standIntervalMinutes,
-                        onSelect: { val in wellnessStore.updatePreferences { $0.standIntervalMinutes = val } }
-                    )
+                        unit: "mnt",
+                        value: wellnessStore.preferences.standIntervalMinutes,
+                        range: 1...240,
+                        step: 5,
+                        palette: palette
+                    ) { val in
+                        wellnessStore.updatePreferences { $0.standIntervalMinutes = val }
+                    }
 
                     Divider().overlay(palette.divider).padding(.leading, 40)
 
@@ -562,16 +568,45 @@ struct SettingsView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 9.5)
     }
+}
 
-    private func compactMenuRow(
+/// Compact row with `-` / editable number field / `+` so users can type any custom interval
+/// directly (e.g., 15, 25, 40, 75 menit) or nudge quickly with stepper buttons.
+private struct FlexibleNumberSettingRow: View {
+    let icon: String
+    let title: String
+    let unit: String
+    let value: Int
+    let range: ClosedRange<Int>
+    let step: Int
+    let palette: AppPalette
+    let onCommit: (Int) -> Void
+
+    @State private var text: String
+    @FocusState private var isFocused: Bool
+
+    init(
         icon: String,
         title: String,
-        currentLabel: String,
-        options: [Int],
-        labelFor: @escaping (Int) -> String,
-        selected: Int,
-        onSelect: @escaping (Int) -> Void
-    ) -> some View {
+        unit: String,
+        value: Int,
+        range: ClosedRange<Int>,
+        step: Int,
+        palette: AppPalette,
+        onCommit: @escaping (Int) -> Void
+    ) {
+        self.icon = icon
+        self.title = title
+        self.unit = unit
+        self.value = value
+        self.range = range
+        self.step = step
+        self.palette = palette
+        self.onCommit = onCommit
+        self._text = State(initialValue: "\(value)")
+    }
+
+    var body: some View {
         HStack(spacing: 10) {
             Image(systemName: icon)
                 .font(.system(size: 12.5))
@@ -582,38 +617,97 @@ struct SettingsView: View {
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(palette.textPrimary)
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 6)
 
-            Menu {
-                ForEach(options, id: \.self) { opt in
-                    Button {
-                        onSelect(opt)
-                    } label: {
-                        HStack {
-                            Text(labelFor(opt))
-                            if opt == selected {
-                                Image(systemName: "checkmark")
+            HStack(spacing: 5) {
+                Button {
+                    let next = max(range.lowerBound, value - step)
+                    applyValue(next)
+                } label: {
+                    Image(systemName: "minus")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(value <= range.lowerBound ? palette.textMuted.opacity(0.5) : palette.textPrimary)
+                        .frame(width: 22, height: 22)
+                        .background(palette.subtleFill, in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(value <= range.lowerBound)
+
+                HStack(spacing: 2) {
+                    TextField("", text: $text)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .multilineTextAlignment(.trailing)
+                        .foregroundStyle(palette.textPrimary)
+                        .frame(width: 30)
+                        .focused($isFocused)
+                        .onChange(of: text) { _, newValue in
+                            let digits = String(newValue.filter(\.isNumber).prefix(3))
+                            if digits != newValue {
+                                text = digits
                             }
                         }
-                    }
-                }
-            } label: {
-                HStack(spacing: 4) {
-                    Text(currentLabel)
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(palette.textPrimary)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 9, weight: .semibold))
+                        .onSubmit {
+                            commitText()
+                            isFocused = false
+                        }
+                        .onChange(of: isFocused) { _, focused in
+                            if !focused {
+                                commitText()
+                            }
+                        }
+
+                    Text(unit)
+                        .font(.system(size: 10.5, weight: .medium))
                         .foregroundStyle(palette.textMuted)
                 }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .background(palette.subtleFill, in: Capsule())
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3.5)
+                .background(palette.subtleFill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .stroke(isFocused ? palette.accentFill : Color.clear, lineWidth: 1.2)
+                )
+
+                Button {
+                    let next = min(range.upperBound, value + step)
+                    applyValue(next)
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(value >= range.upperBound ? palette.textMuted.opacity(0.5) : palette.textPrimary)
+                        .frame(width: 22, height: 22)
+                        .background(palette.subtleFill, in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(value >= range.upperBound)
             }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 9)
+        .padding(.vertical, 8.5)
+        .onChange(of: value) { _, newVal in
+            if !isFocused {
+                text = "\(newVal)"
+            }
+        }
+    }
+
+    private func commitText() {
+        guard let parsed = Int(text), parsed > 0 else {
+            text = "\(value)"
+            return
+        }
+        let clamped = min(max(parsed, range.lowerBound), range.upperBound)
+        applyValue(clamped)
+    }
+
+    private func applyValue(_ next: Int) {
+        text = "\(next)"
+        if next != value {
+            onCommit(next)
+        }
     }
 }
