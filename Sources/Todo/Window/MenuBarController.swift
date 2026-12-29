@@ -240,7 +240,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         button.imageScaling = .scaleNone
         button.imagePosition = .imageLeading
 
-        if store.preferences.showBadgeCountInMenuBar && count > 0 {
+        if store.preferences.showBadgeCountInMenuBar {
             button.title = " \(count)"
             button.font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
         } else {
