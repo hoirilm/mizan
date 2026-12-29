@@ -10,6 +10,8 @@ guard CommandLine.arguments.count >= 2 else {
 let icnsPath = CommandLine.arguments[1]
 let previewPath = CommandLine.arguments.count >= 3 ? CommandLine.arguments[2] : nil
 
+/// Renders Mizan's official macOS squircle icon (Konsep 3: Monogram "M" Simetris)
+/// on a clean transparent background at the exact requested pixel resolution.
 func renderIcon(pixelSize: Int) -> Data {
     let size = CGFloat(pixelSize)
     let scale = size / 1024.0
@@ -34,7 +36,9 @@ func renderIcon(pixelSize: Int) -> Data {
     let cg = ctx.cgContext
     cg.interpolationQuality = .high
     cg.setShouldAntialias(true)
+    cg.setAllowsAntialiasing(true)
 
+    // Transparent outer canvas for native macOS squircle icon shape
     cg.clear(CGRect(x: 0, y: 0, width: size, height: size))
     cg.scaleBy(x: scale, y: scale)
 
@@ -43,103 +47,141 @@ func renderIcon(pixelSize: Int) -> Data {
     let cornerRadius: CGFloat = 186
     let cardPath = NSBezierPath(roundedRect: cardRect, xRadius: cornerRadius, yRadius: cornerRadius)
 
-    // Soft drop shadow
+    let topColor = NSColor(calibratedRed: 0.06, green: 0.25, blue: 0.30, alpha: 1.0)
+    let bottomColor = NSColor(calibratedRed: 0.05, green: 0.09, blue: 0.16, alpha: 1.0)
+
+    // Subtle elevation shadow
     cg.saveGState()
-    cg.setShadow(offset: CGSize(width: 0, height: -18 * scale), blur: 34 * scale, color: NSColor.black.withAlphaComponent(0.42).cgColor)
-    NSColor(calibratedRed: 0.07, green: 0.08, blue: 0.11, alpha: 1.0).setFill()
+    cg.setShadow(
+        offset: CGSize(width: 0, height: -18 * scale),
+        blur: 32 * scale,
+        color: NSColor.black.withAlphaComponent(0.38).cgColor
+    )
+    bottomColor.setFill()
     cardPath.fill()
     cg.restoreGState()
 
-    // Clip to rounded icon body
+    // Clip to squircle body
     cg.saveGState()
     cardPath.addClip()
 
-    let bgColors = [
-        NSColor(calibratedRed: 0.14, green: 0.16, blue: 0.22, alpha: 1.0).cgColor,
-        NSColor(calibratedRed: 0.05, green: 0.06, blue: 0.09, alpha: 1.0).cgColor
-    ] as CFArray
-    let bgGradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: bgColors, locations: [0.0, 1.0])!
+    // Rich deep teal-to-midnight gradient
+    let bgGrad = CGGradient(
+        colorsSpace: CGColorSpaceCreateDeviceRGB(),
+        colors: [topColor.cgColor, bottomColor.cgColor] as CFArray,
+        locations: [0.0, 1.0]
+    )!
     cg.drawLinearGradient(
-        bgGradient,
+        bgGrad,
         start: CGPoint(x: 512, y: cardRect.maxY),
         end: CGPoint(x: 512, y: cardRect.minY),
         options: []
     )
 
-    // Top notch silhouette accent
-    let notchW: CGFloat = 330
-    let notchH: CGFloat = 68
-    let notchRect = CGRect(x: (1024 - notchW) / 2, y: cardRect.maxY - notchH + 14, width: notchW, height: notchH)
-    NSColor.black.withAlphaComponent(0.9).setFill()
-    NSBezierPath(roundedRect: notchRect, xRadius: 30, yRadius: 30).fill()
-
-    // Radial blue glow
-    let glowColors = [
-        NSColor(calibratedRed: 0.259, green: 0.522, blue: 0.957, alpha: 0.35).cgColor,
-        NSColor(calibratedRed: 0.259, green: 0.522, blue: 0.957, alpha: 0.0).cgColor
-    ] as CFArray
-    let glowGradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: glowColors, locations: [0.0, 1.0])!
-    let center = CGPoint(x: 512, y: 492)
-    cg.drawRadialGradient(glowGradient, startCenter: center, startRadius: 20, endCenter: center, endRadius: 340, options: [])
-
-    // Outer subtle border ring
-    NSColor.white.withAlphaComponent(0.16).setStroke()
-    cardPath.lineWidth = 8
-    cardPath.stroke()
-
-    // Google Blue circle
-    let circleRadius: CGFloat = 215
-    let circleRect = CGRect(
-        x: center.x - circleRadius,
-        y: center.y - circleRadius,
-        width: circleRadius * 2,
-        height: circleRadius * 2
+    // Ambient teal radial glow (startRadius: 0 so there's never a center cutout)
+    let glowColor = NSColor(calibratedRed: 0.18, green: 0.72, blue: 0.68, alpha: 0.30)
+    let glow = CGGradient(
+        colorsSpace: CGColorSpaceCreateDeviceRGB(),
+        colors: [glowColor.cgColor, glowColor.withAlphaComponent(0).cgColor] as CFArray,
+        locations: [0.0, 1.0]
+    )!
+    cg.drawRadialGradient(
+        glow,
+        startCenter: CGPoint(x: 512, y: 540),
+        startRadius: 0,
+        endCenter: CGPoint(x: 512, y: 540),
+        endRadius: 420,
+        options: [.drawsBeforeStartLocation]
     )
-    let circlePath = NSBezierPath(ovalIn: circleRect)
+
+    // Soft top glass sheen
+    let sheenGrad = CGGradient(
+        colorsSpace: CGColorSpaceCreateDeviceRGB(),
+        colors: [NSColor.white.withAlphaComponent(0.11).cgColor, NSColor.white.withAlphaComponent(0).cgColor] as CFArray,
+        locations: [0.0, 1.0]
+    )!
+    cg.drawLinearGradient(
+        sheenGrad,
+        start: CGPoint(x: 512, y: cardRect.maxY),
+        end: CGPoint(x: 512, y: cardRect.midY + 60),
+        options: []
+    )
+
+    let cx: CGFloat = 512
+
+    // Symmetrical geometric "M" with rounded strokes
+    let mPath = NSBezierPath()
+    mPath.lineWidth = 64
+    mPath.lineCapStyle = .round
+    mPath.lineJoinStyle = .round
+    mPath.move(to: CGPoint(x: cx - 210, y: 318))
+    mPath.line(to: CGPoint(x: cx - 210, y: 635))
+    mPath.line(to: CGPoint(x: cx, y: 425))
+    mPath.line(to: CGPoint(x: cx + 210, y: 635))
+    mPath.line(to: CGPoint(x: cx + 210, y: 318))
 
     cg.saveGState()
-    circlePath.addClip()
-    let circleColors = [
-        NSColor(calibratedRed: 0.36, green: 0.62, blue: 1.0, alpha: 1.0).cgColor,
-        NSColor(calibratedRed: 0.18, green: 0.44, blue: 0.92, alpha: 1.0).cgColor
-    ] as CFArray
-    let circleGradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: circleColors, locations: [0.0, 1.0])!
+    cg.setShadow(
+        offset: CGSize(width: 0, height: -14 * scale),
+        blur: 26 * scale,
+        color: NSColor.black.withAlphaComponent(0.34).cgColor
+    )
+    NSColor(calibratedRed: 0.96, green: 0.98, blue: 1.0, alpha: 1.0).setStroke()
+    mPath.stroke()
+    cg.restoreGState()
+
+    // Warm golden balance orb centered in the upper valley of the M
+    let dotCenter = CGPoint(x: cx, y: 640)
+    let dotGlow = CGGradient(
+        colorsSpace: CGColorSpaceCreateDeviceRGB(),
+        colors: [
+            NSColor(calibratedRed: 0.99, green: 0.78, blue: 0.20, alpha: 0.55).cgColor,
+            NSColor(calibratedRed: 0.99, green: 0.78, blue: 0.20, alpha: 0.0).cgColor
+        ] as CFArray,
+        locations: [0.0, 1.0]
+    )!
+    cg.drawRadialGradient(
+        dotGlow,
+        startCenter: dotCenter,
+        startRadius: 0,
+        endCenter: dotCenter,
+        endRadius: 112,
+        options: [.drawsBeforeStartLocation]
+    )
+
+    let dotRect = CGRect(x: dotCenter.x - 45, y: dotCenter.y - 45, width: 90, height: 90)
+    let dotPath = NSBezierPath(ovalIn: dotRect)
+    cg.saveGState()
+    dotPath.addClip()
+    let goldGrad = CGGradient(
+        colorsSpace: CGColorSpaceCreateDeviceRGB(),
+        colors: [
+            NSColor(calibratedRed: 1.0, green: 0.88, blue: 0.44, alpha: 1.0).cgColor,
+            NSColor(calibratedRed: 0.95, green: 0.64, blue: 0.08, alpha: 1.0).cgColor
+        ] as CFArray,
+        locations: [0.0, 1.0]
+    )!
     cg.drawLinearGradient(
-        circleGradient,
-        start: CGPoint(x: circleRect.minX, y: circleRect.maxY),
-        end: CGPoint(x: circleRect.maxX, y: circleRect.minY),
+        goldGrad,
+        start: CGPoint(x: dotRect.minX, y: dotRect.maxY),
+        end: CGPoint(x: dotRect.maxX, y: dotRect.minY),
         options: []
     )
     cg.restoreGState()
 
-    // Crisp white checkmark
-    let check = NSBezierPath()
-    check.lineWidth = 48
-    check.lineCapStyle = .round
-    check.lineJoinStyle = .round
-    check.move(to: CGPoint(x: center.x - 94, y: center.y + 4))
-    check.line(to: CGPoint(x: center.x - 24, y: center.y - 68))
-    check.line(to: CGPoint(x: center.x + 106, y: center.y + 72))
-    NSColor.white.setStroke()
-    check.stroke()
+    // Subtle horizontal balance line beneath the M
+    let underline = NSBezierPath()
+    underline.lineWidth = 14
+    underline.lineCapStyle = .round
+    underline.move(to: CGPoint(x: cx - 120, y: 245))
+    underline.line(to: CGPoint(x: cx + 120, y: 245))
+    NSColor.white.withAlphaComponent(0.28).setStroke()
+    underline.stroke()
 
-    // Gold star badge on top-right
-    let starCenter = CGPoint(x: center.x + 148, y: center.y + 148)
-    let starBgRect = CGRect(x: starCenter.x - 54, y: starCenter.y - 54, width: 108, height: 108)
-    NSColor(calibratedRed: 0.08, green: 0.09, blue: 0.13, alpha: 1.0).setFill()
-    NSBezierPath(ovalIn: starBgRect).fill()
-
-    let star = NSBezierPath()
-    let angleStep = CGFloat.pi / 5.0
-    for i in 0..<10 {
-        let r: CGFloat = (i % 2 == 0) ? 34 : 15
-        let angle = CGFloat(i) * angleStep + CGFloat.pi / 2
-        let pt = CGPoint(x: starCenter.x + cos(angle) * r, y: starCenter.y + sin(angle) * r)
-        if i == 0 { star.move(to: pt) } else { star.line(to: pt) }
-    }
-    star.close()
-    NSColor(calibratedRed: 0.984, green: 0.737, blue: 0.016, alpha: 1.0).setFill()
-    star.fill()
+    // Crisp inner rim highlight
+    NSColor.white.withAlphaComponent(0.16).setStroke()
+    cardPath.lineWidth = 8
+    cardPath.stroke()
 
     cg.restoreGState()
     NSGraphicsContext.restoreGraphicsState()
@@ -152,7 +194,6 @@ func appendUInt32BE(_ data: inout Data, _ value: UInt32) {
     withUnsafeBytes(of: &big) { data.append(contentsOf: $0) }
 }
 
-// Render PNGs once per unique resolution
 var rendered: [Int: Data] = [:]
 for px in [16, 32, 64, 128, 256, 512, 1024] {
     rendered[px] = renderIcon(pixelSize: px)
@@ -162,7 +203,6 @@ if let previewPath, let png1024 = rendered[1024] {
     try png1024.write(to: URL(fileURLWithPath: previewPath))
 }
 
-// Assemble standard Apple ICNS container with PNG chunks
 let chunks: [(String, Int)] = [
     ("icp4", 16),
     ("icp5", 32),
@@ -192,4 +232,4 @@ icns.append(body)
 let outputURL = URL(fileURLWithPath: icnsPath)
 try FileManager.default.createDirectory(at: outputURL.deletingLastPathComponent(), withIntermediateDirectories: true)
 try icns.write(to: outputURL)
-print("Generated \(icnsPath) (\(icns.count) bytes)")
+print("Generated Mizan \(icnsPath) (\(icns.count) bytes)")

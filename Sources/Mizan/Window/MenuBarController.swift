@@ -195,6 +195,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         }
     }
 
+    /// Renders a crisp 18x18 monochrome template icon matching Mizan's Monogram M + balance dot.
     private func makeStatusBarIcon(filled: Bool) -> NSImage {
         let canvasSize = NSSize(width: 18, height: 18)
         let image = NSImage(size: canvasSize, flipped: false) { rect in
@@ -202,35 +203,38 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             cg.setShouldAntialias(true)
             cg.setAllowsAntialiasing(true)
 
-            // Centered 13.5pt circle inside an 18pt canvas leaves generous margin so
-            // macOS Menu Bar never clips the top or bottom edge.
-            let circleDiameter: CGFloat = 13.5
-            let circleOrigin = (rect.width - circleDiameter) / 2.0
-            let circleRect = CGRect(x: circleOrigin, y: circleOrigin, width: circleDiameter, height: circleDiameter)
+            let cx = rect.midX
 
-            let checkPath = NSBezierPath()
-            checkPath.lineWidth = 1.55
-            checkPath.lineCapStyle = .round
-            checkPath.lineJoinStyle = .round
-            checkPath.move(to: CGPoint(x: rect.midX - 3.1, y: rect.midY - 0.1))
-            checkPath.line(to: CGPoint(x: rect.midX - 0.8, y: rect.midY - 2.4))
-            checkPath.line(to: CGPoint(x: rect.midX + 3.3, y: rect.midY + 2.3))
+            // Symmetrical rounded "M" with generous padding inside 18x18 canvas (zero clipping)
+            let mPath = NSBezierPath()
+            mPath.lineWidth = 1.75
+            mPath.lineCapStyle = .round
+            mPath.lineJoinStyle = .round
+            mPath.move(to: CGPoint(x: cx - 5.2, y: 4.1))
+            mPath.line(to: CGPoint(x: cx - 5.2, y: 12.1))
+            mPath.line(to: CGPoint(x: cx, y: 6.9))
+            mPath.line(to: CGPoint(x: cx + 5.2, y: 12.1))
+            mPath.line(to: CGPoint(x: cx + 5.2, y: 4.1))
+            NSColor.black.setStroke()
+            mPath.stroke()
 
+            // Balance dot floating cleanly in the upper valley of the M
+            let dotRadius: CGFloat = filled ? 1.55 : 1.35
+            let dotCenter = CGPoint(x: cx, y: 12.6)
+            let dotRect = CGRect(
+                x: dotCenter.x - dotRadius,
+                y: dotCenter.y - dotRadius,
+                width: dotRadius * 2,
+                height: dotRadius * 2
+            )
+            let dotPath = NSBezierPath(ovalIn: dotRect)
             if filled {
                 NSColor.black.setFill()
-                NSBezierPath(ovalIn: circleRect).fill()
-
-                cg.saveGState()
-                cg.setBlendMode(.clear)
-                NSColor.black.setStroke()
-                checkPath.stroke()
-                cg.restoreGState()
+                dotPath.fill()
             } else {
-                let ring = NSBezierPath(ovalIn: circleRect)
-                ring.lineWidth = 1.45
+                dotPath.lineWidth = 1.1
                 NSColor.black.setStroke()
-                ring.stroke()
-                checkPath.stroke()
+                dotPath.stroke()
             }
 
             return true

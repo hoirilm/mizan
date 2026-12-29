@@ -219,10 +219,8 @@ struct TodoPanelContentView: View {
 
     private var topHeaderBar: some View {
         HStack(spacing: 6) {
-            HStack(spacing: 6) {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(palette.accent)
+            HStack(spacing: 7) {
+                MizanBrandBadge()
                 Text("Mizan")
                     .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(palette.textPrimary)
@@ -907,5 +905,43 @@ struct TodoPanelContentView: View {
                 }
             }
         }
+    }
+}
+
+/// Miniature vector badge matching Mizan's official Monogram M app icon.
+private struct MizanBrandBadge: View {
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.06, green: 0.28, blue: 0.34),
+                            Color(red: 0.05, green: 0.10, blue: 0.18)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+
+            Canvas { ctx, size in
+                let cx = size.width / 2
+                var path = Path()
+                path.move(to: CGPoint(x: cx - 4.4, y: size.height - 4.2))
+                path.addLine(to: CGPoint(x: cx - 4.4, y: 5.5))
+                path.addLine(to: CGPoint(x: cx, y: size.height - 6.6))
+                path.addLine(to: CGPoint(x: cx + 4.4, y: 5.5))
+                path.addLine(to: CGPoint(x: cx + 4.4, y: size.height - 4.2))
+                ctx.stroke(
+                    path,
+                    with: .color(.white),
+                    style: StrokeStyle(lineWidth: 1.55, lineCap: .round, lineJoin: .round)
+                )
+
+                let dotRect = CGRect(x: cx - 1.35, y: 3.4, width: 2.7, height: 2.7)
+                ctx.fill(Path(ellipseIn: dotRect), with: .color(Color.googleStar))
+            }
+        }
+        .frame(width: 19, height: 19)
     }
 }
