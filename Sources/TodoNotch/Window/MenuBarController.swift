@@ -240,6 +240,25 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             button.title = ""
         }
         button.toolTip = count == 0 ? "TodoNotch — Semua tugas selesai" : "TodoNotch — \(count) tugas tersisa"
+
+        if popover.isShown {
+            realignPopoverToStatusButton()
+        }
+    }
+
+    /// Re-centers the open NSPopover under the status bar button whenever the badge text
+    /// appears/disappears and causes the variable-length status item to shift horizontally.
+    private func realignPopoverToStatusButton() {
+        Task { @MainActor [weak self] in
+            // Allow NSStatusBar to finish resizing and repositioning the status item window
+            try? await Task.sleep(for: .milliseconds(30))
+            guard let self, self.popover.isShown, let button = self.statusItem.button else { return }
+            let previousAnimates = self.popover.animates
+            self.popover.animates = false
+            self.popover.positioningRect = button.bounds
+            self.popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            self.popover.animates = previousAnimates
+        }
     }
 
     func openPrimaryInterface() {
