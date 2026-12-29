@@ -8,7 +8,7 @@
 
 [![macOS](https://img.shields.io/badge/macOS-14.0%2B-000000?style=flat-square&logo=apple&logoColor=white)](https://www.apple.com/macos/)
 [![Swift](https://img.shields.io/badge/Swift-6.0-F05138?style=flat-square&logo=swift&logoColor=white)](https://swift.org/)
-[![Architecture](https://img.shields.io/badge/Apple_Silicon-arm64-0F766E?style=flat-square)](https://github.com/hoirilm/todo)
+[![Architecture](https://img.shields.io/badge/Apple_Silicon-arm64-0F766E?style=flat-square)](https://github.com/hoirilm/mizan)
 [![Offline](https://img.shields.io/badge/100%25_Offline-Privasi_Lokal-1A73E8?style=flat-square)](#-privasi--penyimpanan-lokal)
 [![License](https://img.shields.io/badge/Lisensi-MIT-F59E0B?style=flat-square)](LICENSE)
 
@@ -84,7 +84,7 @@ Ketika terlalu larut bekerja di depan Mac, tiga hal sederhana sering terlupa: **
 - Apple Silicon (`arm64`) — atau kompilasi lokal untuk Intel Mac melalui Swift
 
 ### Opsi 1: Installer `.dmg` (Disarankan)
-1. Unduh file **`Mizan-1.0.0.dmg`** dari halaman [Releases](https://github.com/hoirilm/todo/releases) (atau build lokal via `./scripts/build_dmg.sh`).
+1. Unduh file **`Mizan-1.0.0.dmg`** dari halaman [Releases](https://github.com/hoirilm/mizan/releases) (atau build lokal via `./scripts/build_dmg.sh`).
 2. Klik dua kali `Mizan-1.0.0.dmg`, lalu tarik (**drag & drop**) **Mizan.app** ke folder **Applications**.
 3. Buka **Mizan** melalui Spotlight (`⌘Space`) atau folder Applications.
 
@@ -126,8 +126,8 @@ Mizan dirancang dengan prinsip **local-first**:
 Pastikan **Xcode Command Line Tools** (`swift` 6.0+) sudah terpasang di Mac Anda:
 
 ```bash
-git clone https://github.com/hoirilm/todo.git
-cd todo
+git clone https://github.com/hoirilm/mizan.git
+cd mizan
 
 # Build bundle Mizan.app (sekaligus menghasilkan AppIcon.icns)
 ./scripts/build_app.sh
@@ -182,7 +182,7 @@ cd todo
 
 ## Kontribusi & Lisensi
 
-Masukan, laporan bug, maupun *Pull Request* sangat terbuka melalui tab [Issues](https://github.com/hoirilm/todo/issues).
+Masukan, laporan bug, maupun *Pull Request* sangat terbuka melalui tab [Issues](https://github.com/hoirilm/mizan/issues).
 
 Dirilis di bawah lisensi **MIT** — lihat berkas [LICENSE](LICENSE) untuk detail lengkap.
 
