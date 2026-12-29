@@ -17,9 +17,11 @@ final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
         if let sizeProvider = activeHitSizeProvider {
             let localPoint = convert(point, from: superview)
             let activeSize = sizeProvider()
+            // NSHostingView uses flipped coordinates (y = 0 at top)
+            let topY: CGFloat = isFlipped ? 0.0 : (bounds.height - activeSize.height)
             let activeRect = CGRect(
                 x: (bounds.width - activeSize.width) / 2.0,
-                y: bounds.height - activeSize.height,
+                y: topY,
                 width: activeSize.width,
                 height: activeSize.height
             )
