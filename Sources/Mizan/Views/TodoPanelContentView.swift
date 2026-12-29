@@ -219,8 +219,8 @@ struct TodoPanelContentView: View {
 
     private var topHeaderBar: some View {
         HStack(spacing: 6) {
-            HStack(spacing: 7) {
-                MizanBrandBadge()
+            HStack(spacing: 6) {
+                MizanBrandBadge(color: palette.textPrimary)
                 Text("Mizan")
                     .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(palette.textPrimary)
@@ -908,40 +908,28 @@ struct TodoPanelContentView: View {
     }
 }
 
-/// Miniature vector badge matching Mizan's official Monogram M app icon.
+/// Clean monochrome Monogram M + dot matching the Menu Bar icon without a background box.
 private struct MizanBrandBadge: View {
+    let color: Color
+
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            Color(red: 0.06, green: 0.28, blue: 0.34),
-                            Color(red: 0.05, green: 0.10, blue: 0.18)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
+        Canvas { ctx, size in
+            let cx = size.width / 2
+            var path = Path()
+            path.move(to: CGPoint(x: cx - 5.2, y: size.height - 3.6))
+            path.addLine(to: CGPoint(x: cx - 5.2, y: 5.4))
+            path.addLine(to: CGPoint(x: cx, y: size.height - 6.4))
+            path.addLine(to: CGPoint(x: cx + 5.2, y: 5.4))
+            path.addLine(to: CGPoint(x: cx + 5.2, y: size.height - 3.6))
+            ctx.stroke(
+                path,
+                with: .color(color),
+                style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round)
+            )
 
-            Canvas { ctx, size in
-                let cx = size.width / 2
-                var path = Path()
-                path.move(to: CGPoint(x: cx - 4.4, y: size.height - 4.2))
-                path.addLine(to: CGPoint(x: cx - 4.4, y: 5.5))
-                path.addLine(to: CGPoint(x: cx, y: size.height - 6.6))
-                path.addLine(to: CGPoint(x: cx + 4.4, y: 5.5))
-                path.addLine(to: CGPoint(x: cx + 4.4, y: size.height - 4.2))
-                ctx.stroke(
-                    path,
-                    with: .color(.white),
-                    style: StrokeStyle(lineWidth: 1.55, lineCap: .round, lineJoin: .round)
-                )
-
-                let dotRect = CGRect(x: cx - 1.35, y: 3.4, width: 2.7, height: 2.7)
-                ctx.fill(Path(ellipseIn: dotRect), with: .color(Color.googleStar))
-            }
+            let dotRect = CGRect(x: cx - 1.5, y: 3.0, width: 3.0, height: 3.0)
+            ctx.fill(Path(ellipseIn: dotRect), with: .color(color))
         }
-        .frame(width: 19, height: 19)
+        .frame(width: 17, height: 17)
     }
 }
