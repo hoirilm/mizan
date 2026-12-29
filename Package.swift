@@ -2,17 +2,17 @@
 import PackageDescription
 
 let package = Package(
-    name: "Todo",
+    name: "Mizan",
     platforms: [
         .macOS(.v14)
     ],
     products: [
-        .executable(name: "Todo", targets: ["Todo"])
+        .executable(name: "Mizan", targets: ["Mizan"])
     ],
     targets: [
         .executableTarget(
-            name: "Todo",
-            path: "Sources/Todo"
+            name: "Mizan",
+            path: "Sources/Mizan"
         )
     ]
 )

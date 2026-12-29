@@ -3,17 +3,18 @@ import Foundation
 
 @MainActor
 enum AppUninstaller {
-    static let bundleIdentifier = Bundle.main.bundleIdentifier ?? "com.local.todo"
-    static let legacyBundleIdentifier = "com.local.todonotch"
+    static let bundleIdentifier = Bundle.main.bundleIdentifier ?? "com.local.mizan"
+    static let legacyBundleIdentifiers = ["com.local.todo", "com.local.todonotch"]
 
-    /// All local data paths created by or associated with Todo (including legacy TodoNotch paths).
+    /// All local data paths created by or associated with Mizan (including legacy Todo/TodoNotch paths).
     static func localDataPaths(storageDirectory: URL) -> [URL] {
         let fm = FileManager.default
         let library = fm.urls(for: .libraryDirectory, in: .userDomainMask).first!
         let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let bundleIds = Array(Set([bundleIdentifier, legacyBundleIdentifier]))
+        let bundleIds = Array(Set([bundleIdentifier] + legacyBundleIdentifiers))
         var urls: [URL] = [
             storageDirectory,
+            appSupport.appendingPathComponent("Todo", isDirectory: true),
             appSupport.appendingPathComponent("TodoNotch", isDirectory: true),
         ]
         for bid in bundleIds {
@@ -33,8 +34,9 @@ enum AppUninstaller {
         for url in localDataPaths(storageDirectory: store.storageDirectoryURL) {
             try? fm.removeItem(at: url)
         }
-        UserDefaults.standard.removePersistentDomain(forName: bundleIdentifier)
-        UserDefaults.standard.removePersistentDomain(forName: legacyBundleIdentifier)
+        for bid in Set([bundleIdentifier] + legacyBundleIdentifiers) {
+            UserDefaults.standard.removePersistentDomain(forName: bid)
+        }
         UserDefaults.standard.synchronize()
         store.resetToEmptyState()
         wellnessStore?.resetAllData()
@@ -46,7 +48,7 @@ enum AppUninstaller {
         alert.alertStyle = .warning
         alert.messageText = "Hapus Semua Data Lokal?"
         alert.informativeText = """
-        Semua daftar tugas, subtask, data Pomodoro/pengingat, dan pengaturan Todo yang tersimpan di Mac ini akan dihapus permanen. Aplikasi tetap terpasang.
+        Semua daftar tugas, subtask, data Pomodoro/pengingat, dan pengaturan Mizan yang tersimpan di Mac ini akan dihapus permanen. Aplikasi tetap terpasang.
         """
         alert.addButton(withTitle: "Hapus Semua Data")
         alert.addButton(withTitle: "Batal")
@@ -60,11 +62,11 @@ enum AppUninstaller {
     }
 
     /// Presents a native confirmation dialog and performs a full uninstall:
-    /// wipes all local data/caches/preferences AND removes Todo.app, then quits.
+    /// wipes all local data/caches/preferences AND removes Mizan.app, then quits.
     static func confirmAndUninstallApp(store: TodoStore, wellnessStore: WellnessStore? = nil) {
         let runningAppURL = Bundle.main.bundleURL
         let isRunningFromAppBundle = runningAppURL.pathExtension.lowercased() == "app"
-        let applicationsAppURL = URL(fileURLWithPath: "/Applications/Todo.app")
+        let applicationsAppURL = URL(fileURLWithPath: "/Applications/Mizan.app")
 
         var bundleTargets: [URL] = []
         if isRunningFromAppBundle {
@@ -88,7 +90,7 @@ enum AppUninstaller {
 
         let alert = NSAlert()
         alert.alertStyle = .critical
-        alert.messageText = "Uninstall Todo?"
+        alert.messageText = "Uninstall Mizan?"
         alert.informativeText = """
         Tindakan ini tidak dapat dibatalkan dan akan menghapus:
 
@@ -115,8 +117,9 @@ enum AppUninstaller {
         for url in localDataPaths(storageDirectory: store.storageDirectoryURL) {
             try? fm.removeItem(at: url)
         }
-        UserDefaults.standard.removePersistentDomain(forName: bundleIdentifier)
-        UserDefaults.standard.removePersistentDomain(forName: legacyBundleIdentifier)
+        for bid in Set([bundleIdentifier] + legacyBundleIdentifiers) {
+            UserDefaults.standard.removePersistentDomain(forName: bid)
+        }
         UserDefaults.standard.synchronize()
 
         if !bundleTargets.isEmpty {

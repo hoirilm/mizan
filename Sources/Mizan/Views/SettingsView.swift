@@ -130,7 +130,7 @@ struct SettingsView: View {
                         settingsToggleRow(
                             icon: "dock.rectangle",
                             title: "Tampilkan Ikon di Dock",
-                            subtitle: "Aktifkan bila ingin ikon Todo muncul juga di Dock bawah",
+                            subtitle: "Aktifkan bila ingin ikon Mizan muncul juga di Dock bawah",
                             isOn: Binding(
                                 get: { store.preferences.showInDock },
                                 set: { value in
@@ -330,7 +330,7 @@ struct SettingsView: View {
                             HStack(spacing: 7) {
                                 Image(systemName: "trash.fill")
                                     .font(.system(size: 11.5))
-                                Text("Uninstall Todo & Hapus Semua Data")
+                                Text("Uninstall Mizan & Hapus Semua Data")
                                     .font(.system(size: 11.5, weight: .semibold))
                             }
                             .foregroundStyle(.white)
@@ -347,7 +347,7 @@ struct SettingsView: View {
                             HStack(spacing: 6) {
                                 Image(systemName: "power")
                                     .font(.system(size: 11))
-                                Text("Keluar Todo")
+                                Text("Keluar Mizan")
                                     .font(.system(size: 11.5, weight: .medium))
                             }
                             .foregroundStyle(palette.textSecondary)

@@ -37,17 +37,21 @@ final class TodoStore {
 
     init() {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let appDir = appSupport.appendingPathComponent("Todo", isDirectory: true)
+        let appDir = appSupport.appendingPathComponent("Mizan", isDirectory: true)
         try? FileManager.default.createDirectory(at: appDir, withIntermediateDirectories: true)
         self.storageURL = appDir.appendingPathComponent("tasks.json")
 
-        // Automatically migrate existing data from legacy TodoNotch folder if present
-        let legacyFile = appSupport
-            .appendingPathComponent("TodoNotch", isDirectory: true)
-            .appendingPathComponent("tasks.json")
-        if !FileManager.default.fileExists(atPath: storageURL.path),
-           FileManager.default.fileExists(atPath: legacyFile.path) {
-            try? FileManager.default.copyItem(at: legacyFile, to: storageURL)
+        // Automatically migrate existing tasks from previous app names (Todo / TodoNotch)
+        if !FileManager.default.fileExists(atPath: storageURL.path) {
+            for legacyFolder in ["Todo", "TodoNotch"] {
+                let legacyFile = appSupport
+                    .appendingPathComponent(legacyFolder, isDirectory: true)
+                    .appendingPathComponent("tasks.json")
+                if FileManager.default.fileExists(atPath: legacyFile.path) {
+                    try? FileManager.default.copyItem(at: legacyFile, to: storageURL)
+                    break
+                }
+            }
         }
 
         load()
@@ -402,7 +406,7 @@ final class TodoStore {
             let data = try encoder.encode(state)
             try data.write(to: storageURL, options: .atomic)
         } catch {
-            NSLog("Todo: failed to save state: \(error.localizedDescription)")
+            NSLog("Mizan: failed to save state: \(error.localizedDescription)")
         }
     }
 
@@ -424,7 +428,7 @@ final class TodoStore {
                 _ = ensureDefaultList()
             }
         } catch {
-            NSLog("Todo: failed to load state, seeding default: \(error.localizedDescription)")
+            NSLog("Mizan: failed to load state, seeding default: \(error.localizedDescription)")
             seedInitialData()
         }
     }
@@ -442,7 +446,7 @@ final class TodoStore {
         self.tasks = [
             TodoItem(
                 listId: myTasks.id,
-                title: "Welcome to Todo",
+                title: "Welcome to Mizan",
                 notes: "Hover or click the top notch pill anytime to check your tasks.",
                 isStarred: true,
                 dueDate: today,

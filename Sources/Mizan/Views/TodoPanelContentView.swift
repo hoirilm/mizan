@@ -210,7 +210,7 @@ struct TodoPanelContentView: View {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(palette.accent)
-                Text("Tasks")
+                Text("Mizan")
                     .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(palette.textPrimary)
 

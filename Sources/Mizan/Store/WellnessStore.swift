@@ -33,9 +33,18 @@ final class WellnessStore {
 
     init() {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let appDir = appSupport.appendingPathComponent("Todo", isDirectory: true)
+        let appDir = appSupport.appendingPathComponent("Mizan", isDirectory: true)
         try? FileManager.default.createDirectory(at: appDir, withIntermediateDirectories: true)
         self.storageURL = appDir.appendingPathComponent("wellness.json")
+
+        // Automatically migrate existing wellness preferences/log from legacy Todo folder
+        let legacyFile = appSupport
+            .appendingPathComponent("Todo", isDirectory: true)
+            .appendingPathComponent("wellness.json")
+        if !FileManager.default.fileExists(atPath: storageURL.path),
+           FileManager.default.fileExists(atPath: legacyFile.path) {
+            try? FileManager.default.copyItem(at: legacyFile, to: storageURL)
+        }
 
         let defaultCity = PrayerCity.presets[0]
         let today = Date()
@@ -113,7 +122,6 @@ final class WellnessStore {
         switch phase {
         case .focus: return max(1, preferences.pomodoroFocusMinutes) * 60
         case .shortBreak: return max(1, preferences.pomodoroShortBreakMinutes) * 60
-        case .longBreak: return max(1, preferences.pomodoroLongBreakMinutes) * 60
         }
     }
 
@@ -147,7 +155,8 @@ final class WellnessStore {
     }
 
     func selectPomodoroPhase(_ phase: PomodoroPhase) {
-        pomodoroIsRunning = false
+        // Protect an active session from accidental phase switches
+        guard !isPomodoroActive else { return }
         pomodoroPhase = phase
         pomodoroRemainingSeconds = durationSeconds(for: phase)
     }
@@ -157,11 +166,10 @@ final class WellnessStore {
         advancePomodoroPhase(completedNaturally: false)
     }
 
-    func applyPomodoroPreset(focus: Int, shortBreak: Int, longBreak: Int) {
+    func applyPomodoroPreset(focus: Int, shortBreak: Int) {
         preferences.pomodoroFocusMinutes = focus
         preferences.pomodoroShortBreakMinutes = shortBreak
-        preferences.pomodoroLongBreakMinutes = longBreak
-        if !pomodoroIsRunning {
+        if !isPomodoroActive {
             pomodoroRemainingSeconds = durationSeconds(for: pomodoroPhase)
         }
         save()
@@ -177,12 +185,7 @@ final class WellnessStore {
                 pomodoroSessionCountInCycle += 1
                 save()
             }
-            if pomodoroSessionCountInCycle >= preferences.pomodoroSessionsBeforeLongBreak {
-                nextPhase = .longBreak
-                pomodoroSessionCountInCycle = 0
-            } else {
-                nextPhase = .shortBreak
-            }
+            nextPhase = .shortBreak
         } else {
             nextPhase = .focus
         }
@@ -422,7 +425,7 @@ final class WellnessStore {
             let data = try encoder.encode(state)
             try data.write(to: storageURL, options: .atomic)
         } catch {
-            NSLog("Todo: failed to save wellness state: \(error.localizedDescription)")
+            NSLog("Mizan: failed to save wellness state: \(error.localizedDescription)")
         }
     }
 
@@ -438,7 +441,7 @@ final class WellnessStore {
                 self.dailyLog = DailyWellnessLog(dayKey: DailyWellnessLog.todayKey())
             }
         } catch {
-            NSLog("Todo: failed to load wellness state: \(error.localizedDescription)")
+            NSLog("Mizan: failed to load wellness state: \(error.localizedDescription)")
         }
     }
 

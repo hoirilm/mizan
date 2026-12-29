@@ -9,7 +9,6 @@ struct FocusWellnessView: View {
         switch wellnessStore.pomodoroPhase {
         case .focus: return palette.accentFill
         case .shortBreak: return palette.success
-        case .longBreak: return Color(red: 0.63, green: 0.36, blue: 0.96)
         }
     }
 
@@ -34,28 +33,57 @@ struct FocusWellnessView: View {
 
     private var pomodoroCard: some View {
         VStack(spacing: 12) {
-            // Phase tabs
-            HStack(spacing: 4) {
-                ForEach(PomodoroPhase.allCases, id: \.self) { phase in
-                    let selected = wellnessStore.pomodoroPhase == phase
-                    Button {
-                        withAnimation(.spring(response: 0.30, dampingFraction: 0.84)) {
-                            wellnessStore.selectPomodoroPhase(phase)
-                        }
-                    } label: {
-                        Text(phase == .longBreak ? "Panjang" : phase.title)
-                            .font(.system(size: 11, weight: selected ? .semibold : .medium))
-                            .foregroundStyle(selected ? .white : palette.textSecondary)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 5)
-                            .background(
-                                selected ? phaseAccent : palette.subtleFill,
-                                in: Capsule()
-                            )
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
+            // When idle: show Fokus / Istirahat tabs.
+            // When running or paused mid-session: hide phase switcher to prevent accidental reset.
+            if wellnessStore.isPomodoroActive {
+                HStack(spacing: 7) {
+                    Circle()
+                        .fill(phaseAccent)
+                        .frame(width: 7, height: 7)
+                        .opacity(wellnessStore.pomodoroIsRunning ? 1.0 : 0.45)
+
+                    Image(systemName: wellnessStore.pomodoroPhase.iconName)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(phaseAccent)
+
+                    Text(
+                        wellnessStore.pomodoroIsRunning
+                            ? (wellnessStore.pomodoroPhase == .focus ? "Sesi Fokus sedang berjalan" : "Waktu Istirahat berlangsung")
+                            : "Dijeda · \(wellnessStore.pomodoroPhase.title)"
+                    )
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(palette.textPrimary)
+
+                    Spacer()
                 }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(phaseAccent.opacity(0.12), in: Capsule())
+                .transition(.opacity.combined(with: .scale(scale: 0.97)))
+            } else {
+                HStack(spacing: 4) {
+                    ForEach(PomodoroPhase.allCases, id: \.self) { phase in
+                        let selected = wellnessStore.pomodoroPhase == phase
+                        Button {
+                            withAnimation(.spring(response: 0.30, dampingFraction: 0.84)) {
+                                wellnessStore.selectPomodoroPhase(phase)
+                            }
+                        } label: {
+                            Text(phase.title)
+                                .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
+                                .foregroundStyle(selected ? .white : palette.textSecondary)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 5.5)
+                                .background(
+                                    selected ? phaseAccent : palette.subtleFill,
+                                    in: Capsule()
+                                )
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .transition(.opacity.combined(with: .scale(scale: 0.97)))
             }
 
             // Circular ring + countdown
@@ -91,15 +119,19 @@ struct FocusWellnessView: View {
                     // Primary controls
                     HStack(spacing: 7) {
                         Button {
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
+                            withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
                                 wellnessStore.togglePomodoro()
                             }
                         } label: {
                             HStack(spacing: 5) {
                                 Image(systemName: wellnessStore.pomodoroIsRunning ? "pause.fill" : "play.fill")
                                     .font(.system(size: 11))
-                                Text(wellnessStore.pomodoroIsRunning ? "Jeda" : "Mulai")
-                                    .font(.system(size: 12, weight: .semibold))
+                                Text(
+                                    wellnessStore.pomodoroIsRunning
+                                        ? "Jeda"
+                                        : (wellnessStore.isPomodoroActive ? "Lanjut" : "Mulai")
+                                )
+                                .font(.system(size: 12, weight: .semibold))
                             }
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)
@@ -110,7 +142,7 @@ struct FocusWellnessView: View {
                         .buttonStyle(.plain)
 
                         Button {
-                            withAnimation(.easeOut(duration: 0.18)) {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
                                 wellnessStore.resetPomodoro()
                             }
                         } label: {
@@ -140,14 +172,17 @@ struct FocusWellnessView: View {
                         .help("Lewati sesi")
                     }
 
-                    // Quick duration presets
-                    HStack(spacing: 5) {
-                        presetChip("25/5", focus: 25, short: 5, long: 15)
-                        presetChip("50/10", focus: 50, short: 10, long: 20)
-                        presetChip("15/3", focus: 15, short: 3, long: 10)
+                    // Quick duration presets (only shown when idle so running session isn't disturbed)
+                    if !wellnessStore.isPomodoroActive {
+                        HStack(spacing: 5) {
+                            presetChip("25/5", focus: 25, short: 5)
+                            presetChip("50/10", focus: 50, short: 10)
+                            presetChip("15/3", focus: 15, short: 3)
+                        }
+                        .transition(.opacity)
                     }
 
-                    // Session counter + linked task
+                    // Session counter
                     HStack(spacing: 6) {
                         Image(systemName: "flame.fill")
                             .font(.system(size: 10))
@@ -209,12 +244,12 @@ struct FocusWellnessView: View {
         )
     }
 
-    private func presetChip(_ label: String, focus: Int, short: Int, long: Int) -> some View {
+    private func presetChip(_ label: String, focus: Int, short: Int) -> some View {
         let isActive = wellnessStore.preferences.pomodoroFocusMinutes == focus
             && wellnessStore.preferences.pomodoroShortBreakMinutes == short
         return Button {
             withAnimation(.easeOut(duration: 0.16)) {
-                wellnessStore.applyPomodoroPreset(focus: focus, shortBreak: short, longBreak: long)
+                wellnessStore.applyPomodoroPreset(focus: focus, shortBreak: short)
             }
         } label: {
             Text(label)

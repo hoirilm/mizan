@@ -265,8 +265,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         let nextPrayer = wellnessStore.nextPrayerInfo.entry
         let prayerStr = "\(nextPrayer.kind.name) \(PrayerTimeFormatter.hhmm(nextPrayer.time, city: wellnessStore.currentCity))"
         button.toolTip = count == 0
-            ? "Todo — Semua tugas selesai · Sholat berikutnya: \(prayerStr)"
-            : "Todo — \(count) tugas tersisa · Sholat berikutnya: \(prayerStr)"
+            ? "Mizan — Semua tugas selesai · Sholat berikutnya: \(prayerStr)"
+            : "Mizan — \(count) tugas tersisa · Sholat berikutnya: \(prayerStr)"
 
         if popover?.isShown == true {
             realignPopoverToStatusButton()
@@ -373,7 +373,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             toggleItem.target = self
             menu.addItem(toggleItem)
         } else {
-            let popTitle = popover?.isShown == true ? "Tutup Todo" : "Buka Todo"
+            let popTitle = popover?.isShown == true ? "Tutup Mizan" : "Buka Mizan"
             let popItem = NSMenuItem(title: popTitle, action: #selector(menuOpenPopover), keyEquivalent: "")
             popItem.target = self
             menu.addItem(popItem)
@@ -432,13 +432,13 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         wipeDataItem.target = self
         menu.addItem(wipeDataItem)
 
-        let uninstallItem = NSMenuItem(title: "Uninstall Todo...", action: #selector(menuUninstall), keyEquivalent: "")
+        let uninstallItem = NSMenuItem(title: "Uninstall Mizan...", action: #selector(menuUninstall), keyEquivalent: "")
         uninstallItem.target = self
         menu.addItem(uninstallItem)
 
         menu.addItem(.separator())
 
-        let quitItem = NSMenuItem(title: "Keluar Todo", action: #selector(menuQuit), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: "Keluar Mizan", action: #selector(menuQuit), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
 

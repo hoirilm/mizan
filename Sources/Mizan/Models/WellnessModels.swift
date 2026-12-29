@@ -5,13 +5,11 @@ import Foundation
 enum PomodoroPhase: String, Codable, CaseIterable {
     case focus
     case shortBreak
-    case longBreak
 
     var title: String {
         switch self {
         case .focus: return "Fokus"
         case .shortBreak: return "Istirahat"
-        case .longBreak: return "Istirahat Panjang"
         }
     }
 
@@ -19,7 +17,6 @@ enum PomodoroPhase: String, Codable, CaseIterable {
         switch self {
         case .focus: return "flame.fill"
         case .shortBreak: return "cup.and.saucer.fill"
-        case .longBreak: return "sparkles"
         }
     }
 }

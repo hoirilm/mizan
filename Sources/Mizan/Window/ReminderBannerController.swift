@@ -57,7 +57,7 @@ final class ReminderBannerController {
         content.body = banner.message
         // Sound already played gently via NSSound if enabled, so avoid double sound
         let request = UNNotificationRequest(
-            identifier: "todo-reminder-\(banner.id.uuidString)",
+            identifier: "mizan-reminder-\(banner.id.uuidString)",
             content: content,
             trigger: nil
         )

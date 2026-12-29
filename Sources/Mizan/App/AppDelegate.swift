@@ -47,9 +47,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // App Menu
         let appMenuItem = NSMenuItem()
-        let appMenu = NSMenu(title: "Todo")
+        let appMenu = NSMenu(title: "Mizan")
         appMenu.addItem(
-            withTitle: "Keluar Todo",
+            withTitle: "Keluar Mizan",
             action: #selector(NSApplication.terminate(_:)),
             keyEquivalent: "q"
         )
