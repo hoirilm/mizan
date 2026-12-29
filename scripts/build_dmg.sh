@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-APP_NAME="TodoNotch"
+APP_NAME="Todo"
 VERSION="1.0.0"
 APP_BUNDLE="$ROOT_DIR/dist/${APP_NAME}.app"
 DMG_PATH="$ROOT_DIR/dist/${APP_NAME}-${VERSION}.dmg"
@@ -15,7 +15,7 @@ if [[ ! -d "$APP_BUNDLE" || "${REBUILD_APP:-0}" == "1" ]]; then
 fi
 
 echo "Preparing DMG staging directory..."
-STAGING_DIR="$(mktemp -d /tmp/todonotch-dmg.XXXXXX)"
+STAGING_DIR="$(mktemp -d /tmp/todo-dmg.XXXXXX)"
 trap 'rm -rf "$STAGING_DIR"' EXIT
 
 cp -R "$APP_BUNDLE" "$STAGING_DIR/${APP_NAME}.app"

@@ -3,20 +3,25 @@ import Foundation
 
 @MainActor
 enum AppUninstaller {
-    static let bundleIdentifier = Bundle.main.bundleIdentifier ?? "com.local.todonotch"
+    static let bundleIdentifier = Bundle.main.bundleIdentifier ?? "com.local.todo"
+    static let legacyBundleIdentifier = "com.local.todonotch"
 
-    /// All local data paths created by or associated with TodoNotch.
+    /// All local data paths created by or associated with Todo (including legacy TodoNotch paths).
     static func localDataPaths(storageDirectory: URL) -> [URL] {
         let fm = FileManager.default
         let library = fm.urls(for: .libraryDirectory, in: .userDomainMask).first!
+        let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        let bundleIds = Array(Set([bundleIdentifier, legacyBundleIdentifier]))
         var urls: [URL] = [
             storageDirectory,
-            library.appendingPathComponent("Caches/\(bundleIdentifier)", isDirectory: true),
-            library.appendingPathComponent("Preferences/\(bundleIdentifier).plist", isDirectory: false),
-            library.appendingPathComponent("Saved Application State/\(bundleIdentifier).savedState", isDirectory: true),
-            library.appendingPathComponent("HTTPStorages/\(bundleIdentifier)", isDirectory: true),
+            appSupport.appendingPathComponent("TodoNotch", isDirectory: true),
         ]
-        // Deduplicate paths
+        for bid in bundleIds {
+            urls.append(library.appendingPathComponent("Caches/\(bid)", isDirectory: true))
+            urls.append(library.appendingPathComponent("Preferences/\(bid).plist", isDirectory: false))
+            urls.append(library.appendingPathComponent("Saved Application State/\(bid).savedState", isDirectory: true))
+            urls.append(library.appendingPathComponent("HTTPStorages/\(bid)", isDirectory: true))
+        }
         var seen = Set<String>()
         urls = urls.filter { seen.insert($0.standardizedFileURL.path).inserted }
         return urls
@@ -29,6 +34,7 @@ enum AppUninstaller {
             try? fm.removeItem(at: url)
         }
         UserDefaults.standard.removePersistentDomain(forName: bundleIdentifier)
+        UserDefaults.standard.removePersistentDomain(forName: legacyBundleIdentifier)
         UserDefaults.standard.synchronize()
         store.resetToEmptyState()
     }
@@ -39,7 +45,7 @@ enum AppUninstaller {
         alert.alertStyle = .warning
         alert.messageText = "Hapus Semua Data Lokal?"
         alert.informativeText = """
-        Semua daftar tugas, subtask, dan pengaturan TodoNotch yang tersimpan di Mac ini akan dihapus permanen. Aplikasi tetap terpasang.
+        Semua daftar tugas, subtask, dan pengaturan Todo yang tersimpan di Mac ini akan dihapus permanen. Aplikasi tetap terpasang.
         """
         alert.addButton(withTitle: "Hapus Semua Data")
         alert.addButton(withTitle: "Batal")
@@ -53,11 +59,11 @@ enum AppUninstaller {
     }
 
     /// Presents a native confirmation dialog and performs a full uninstall:
-    /// wipes all local data/caches/preferences AND removes TodoNotch.app, then quits.
+    /// wipes all local data/caches/preferences AND removes Todo.app, then quits.
     static func confirmAndUninstallApp(store: TodoStore) {
         let runningAppURL = Bundle.main.bundleURL
         let isRunningFromAppBundle = runningAppURL.pathExtension.lowercased() == "app"
-        let applicationsAppURL = URL(fileURLWithPath: "/Applications/TodoNotch.app")
+        let applicationsAppURL = URL(fileURLWithPath: "/Applications/Todo.app")
 
         var bundleTargets: [URL] = []
         if isRunningFromAppBundle {
@@ -81,7 +87,7 @@ enum AppUninstaller {
 
         let alert = NSAlert()
         alert.alertStyle = .critical
-        alert.messageText = "Uninstall TodoNotch?"
+        alert.messageText = "Uninstall Todo?"
         alert.informativeText = """
         Tindakan ini tidak dapat dibatalkan dan akan menghapus:
 
@@ -101,7 +107,6 @@ enum AppUninstaller {
     }
 
     private static func performUninstall(store: TodoStore, bundleTargets: [URL]) {
-        // Prevent AppDelegate.applicationWillTerminate from re-writing tasks.json
         store.suppressPersistence = true
 
         let fm = FileManager.default
@@ -109,9 +114,9 @@ enum AppUninstaller {
             try? fm.removeItem(at: url)
         }
         UserDefaults.standard.removePersistentDomain(forName: bundleIdentifier)
+        UserDefaults.standard.removePersistentDomain(forName: legacyBundleIdentifier)
         UserDefaults.standard.synchronize()
 
-        // Remove installed .app bundles right after this process terminates
         if !bundleTargets.isEmpty {
             let pid = ProcessInfo.processInfo.processIdentifier
             let quotedPaths = bundleTargets

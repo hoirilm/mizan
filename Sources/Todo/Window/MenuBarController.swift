@@ -239,7 +239,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         } else {
             button.title = ""
         }
-        button.toolTip = count == 0 ? "TodoNotch — Semua tugas selesai" : "TodoNotch — \(count) tugas tersisa"
+        button.toolTip = count == 0 ? "Todo — Semua tugas selesai" : "Todo — \(count) tugas tersisa"
 
         if popover.isShown {
             realignPopoverToStatusButton()
@@ -320,7 +320,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             toggleItem.target = self
             menu.addItem(toggleItem)
         } else {
-            let popTitle = popover.isShown ? "Tutup TodoNotch" : "Buka TodoNotch"
+            let popTitle = popover.isShown ? "Tutup Todo" : "Buka Todo"
             let popItem = NSMenuItem(title: popTitle, action: #selector(menuOpenPopover), keyEquivalent: "")
             popItem.target = self
             menu.addItem(popItem)
@@ -364,13 +364,13 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         wipeDataItem.target = self
         menu.addItem(wipeDataItem)
 
-        let uninstallItem = NSMenuItem(title: "Uninstall TodoNotch...", action: #selector(menuUninstall), keyEquivalent: "")
+        let uninstallItem = NSMenuItem(title: "Uninstall Todo...", action: #selector(menuUninstall), keyEquivalent: "")
         uninstallItem.target = self
         menu.addItem(uninstallItem)
 
         menu.addItem(.separator())
 
-        let quitItem = NSMenuItem(title: "Keluar TodoNotch", action: #selector(menuQuit), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: "Keluar Todo", action: #selector(menuQuit), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
 
