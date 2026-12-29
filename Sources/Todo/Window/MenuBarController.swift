@@ -5,8 +5,8 @@ import SwiftUI
 final class MenuBarController: NSObject, NSPopoverDelegate {
     private let store: TodoStore
     private let notchController: NotchController
-    private var statusItem: NSStatusItem!
-    private var popover: NSPopover!
+    private var statusItem: NSStatusItem?
+    private var popover: NSPopover?
     private var popoverOpenSettingsToken: Int = 0
 
     private var globalClickMonitor: Any?
@@ -18,8 +18,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         self.store = store
         self.notchController = notchController
         super.init()
-        setupStatusItem()
         setupPopover()
+        setupStatusItem()
         applyDockPolicy()
         applyPopoverAppearance()
         observeStateUpdates()
@@ -27,8 +27,9 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     private func setupStatusItem() {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        guard let button = statusItem.button else { return }
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        statusItem = item
+        guard let button = item.button else { return }
 
         button.target = self
         button.action = #selector(handleStatusBarClick(_:))
@@ -37,11 +38,12 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     private func setupPopover() {
-        popover = NSPopover()
-        popover.delegate = self
-        popover.contentSize = NSSize(width: 392, height: 510)
-        popover.behavior = .transient
-        popover.animates = true
+        let pop = NSPopover()
+        pop.delegate = self
+        pop.contentSize = NSSize(width: 392, height: 510)
+        pop.behavior = .transient
+        pop.animates = true
+        popover = pop
         refreshPopoverContent(openSettings: false)
     }
 
@@ -56,15 +58,15 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
                 self?.closePopover()
             }
         )
-        popover.contentViewController = NSHostingController(rootView: view)
+        popover?.contentViewController = NSHostingController(rootView: view)
         applyPopoverAppearance()
     }
 
     private func applyPopoverAppearance() {
         let resolvedAppearance = NSAppearance(named: store.resolvedColorScheme == .dark ? .darkAqua : .aqua)
         NSApp.appearance = store.preferences.theme.nsAppearance
-        popover.appearance = resolvedAppearance
-        popover.contentViewController?.view.window?.appearance = resolvedAppearance
+        popover?.appearance = resolvedAppearance
+        popover?.contentViewController?.view.window?.appearance = resolvedAppearance
     }
 
     private func observeStateUpdates() {
@@ -95,7 +97,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self, self.popover.isShown, NSApp.modalWindow == nil else { return }
+                guard let self, self.popover?.isShown == true, NSApp.modalWindow == nil else { return }
                 self.closePopover()
             }
         }
@@ -106,7 +108,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self, self.popover.isShown else { return }
+                guard let self, self.popover?.isShown == true else { return }
                 self.closePopover()
             }
         }
@@ -119,7 +121,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self, self.popover.isShown, NSApp.modalWindow == nil else { return }
+                guard let self, self.popover?.isShown == true, NSApp.modalWindow == nil else { return }
                 let mouseLoc = NSEvent.mouseLocation
                 // Do not dismiss if clicking inside any of our own visible child popovers/menus
                 let clickedOwnWindow = NSApp.windows.contains { window in
@@ -134,7 +136,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
             let isEscape = event.keyCode == 53
             let handled = MainActor.assumeIsolated { () -> Bool in
-                guard let self, self.popover.isShown, NSApp.modalWindow == nil, isEscape else { return false }
+                guard let self, self.popover?.isShown == true, NSApp.modalWindow == nil, isEscape else { return false }
                 self.closePopover()
                 return true
             }
@@ -154,8 +156,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     func closePopover() {
-        if popover.isShown {
-            popover.performClose(nil)
+        if popover?.isShown == true {
+            popover?.performClose(nil)
         }
         stopPopoverDismissMonitors()
     }
@@ -226,7 +228,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     func updateButtonAppearance() {
-        guard let button = statusItem.button else { return }
+        guard let button = statusItem?.button else { return }
         let count = store.totalIncompleteCount
 
         button.image = makeStatusBarIcon(filled: count > 0)
@@ -241,7 +243,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         }
         button.toolTip = count == 0 ? "Todo — Semua tugas selesai" : "Todo — \(count) tugas tersisa"
 
-        if popover.isShown {
+        if popover?.isShown == true {
             realignPopoverToStatusButton()
         }
     }
@@ -252,12 +254,15 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         Task { @MainActor [weak self] in
             // Allow NSStatusBar to finish resizing and repositioning the status item window
             try? await Task.sleep(for: .milliseconds(30))
-            guard let self, self.popover.isShown, let button = self.statusItem.button else { return }
-            let previousAnimates = self.popover.animates
-            self.popover.animates = false
-            self.popover.positioningRect = button.bounds
-            self.popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-            self.popover.animates = previousAnimates
+            guard let self,
+                  let popover = self.popover,
+                  popover.isShown,
+                  let button = self.statusItem?.button else { return }
+            let previousAnimates = popover.animates
+            popover.animates = false
+            popover.positioningRect = button.bounds
+            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            popover.animates = previousAnimates
         }
     }
 
@@ -266,7 +271,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             closePopover()
             notchController.expand(interactive: true)
         } else {
-            if !popover.isShown {
+            if popover?.isShown != true {
                 togglePopover()
             }
         }
@@ -296,7 +301,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     private func togglePopover(openSettings: Bool = false) {
-        guard let button = statusItem.button else { return }
+        guard let button = statusItem?.button, let popover else { return }
         if popover.isShown && !openSettings {
             closePopover()
         } else {
@@ -312,6 +317,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     private func showContextMenu() {
+        guard let statusItem else { return }
         let menu = NSMenu()
 
         if store.preferences.isNotchEnabled {
@@ -320,7 +326,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             toggleItem.target = self
             menu.addItem(toggleItem)
         } else {
-            let popTitle = popover.isShown ? "Tutup Todo" : "Buka Todo"
+            let popTitle = popover?.isShown == true ? "Tutup Todo" : "Buka Todo"
             let popItem = NSMenuItem(title: popTitle, action: #selector(menuOpenPopover), keyEquivalent: "")
             popItem.target = self
             menu.addItem(popItem)

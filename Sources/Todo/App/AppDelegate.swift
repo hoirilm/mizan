@@ -14,6 +14,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notchController.setupPanel()
         menuBarController = MenuBarController(store: store, notchController: notchController)
 
+        // When launched explicitly in Menu Bar Only mode, open the popover once so
+        // the user immediately sees Todo has launched.
+        if !store.preferences.isNotchEnabled {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(150))
+                self?.menuBarController.openPrimaryInterface()
+            }
+        }
+
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(screenParametersDidChange),
